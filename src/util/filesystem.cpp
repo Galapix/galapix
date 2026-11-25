@@ -15,6 +15,7 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 #include <fstream>
+#include <filesystem>
 #include <string.h>
 #include <dirent.h>
 #include <errno.h>
@@ -30,6 +31,7 @@
 #include <algorithm>
 
 #include <logmich/log.hpp>
+#include <strut/case.hpp>
 #include <surf/software_surface.hpp>
 
 #ifdef HAVE_THUMTOO
@@ -359,6 +361,11 @@ Filesystem::generate_image_file_list(std::string const& pathname, std::vector<UR
           file_list.push_back(url);
         }
 #ifdef HAVE_THUMTOO
+        // thumtoo decodes WebP through libvips.
+        else if (strut::tolower(std::filesystem::path(*i).extension().string()) == ".webp")
+        {
+          file_list.push_back(url);
+        }
         // PDF / DjVu pages and archive members are expanded later in
         // ViewerCommand when thumtoo is enabled. surface_factory only knows
         // raster formats.
