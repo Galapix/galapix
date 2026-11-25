@@ -267,9 +267,12 @@ result/bin/galapix --no-thumtoo …
 
 ## Handoff / git bundles
 
-Work may be exchanged as numbered **git bundles** (`galapix-001`, …) with full
-history and `HEAD` as ref. Each bundle stacks on the previous tip. Do not reuse
-bundle numbers after resets.
+Use numbered **git bundles** (`galapix-001`, …) only for web chat handoffs.
+Include the full history and use `HEAD` as the ref. Each bundle stacks on the
+previous tip. Do not reuse bundle numbers after resets.
+
+CLI clients such as Codex and Claude Code can commit directly in the repository
+after finishing the requested work, without waiting for additional confirmation.
 
 ## Commits
 
