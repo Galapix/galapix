@@ -259,7 +259,6 @@ result/bin/galapix --no-thumtoo …
 - New files: project license (GPL-3.0-or-later); short copyright header
   consistent with existing Galapix sources (or SPDX where already used).
 - Author: Ingo Ruhnke \<grumbel@gmail.com\>
-- Agent co-author trailer when applicable: `Co-authored-by: Grok <grok@x.ai>`
 - Document ongoing work in `TODO.md` / `docs/THUMTOO.md` so a interrupted
   session can resume from the tree alone.
 - No feature removal or silent behaviour change without discussion.
@@ -276,5 +275,13 @@ after finishing the requested work, without waiting for additional confirmation.
 
 ## Commits
 
-Author: Ingo Ruhnke \<grumbel@gmail.com\>  
-Co-authored-by: Grok \<grok@x.ai\> when applicable  
+Author: Ingo Ruhnke \<grumbel@gmail.com\>
+
+Write a concise, imperative subject, then leave a blank line and add a body
+explaining what changed and why. Include relevant behavior changes or tradeoffs
+when they help a future reader understand the commit.
+
+For agent-authored work, add a `Co-Authored-By: <model name> <email>` trailer
+after a blank line. Use the name of the model that actually did the work and
+its provider's co-author email address. If the exact model variant is unknown,
+use the most specific model name available.
