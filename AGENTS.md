@@ -278,8 +278,9 @@ after finishing the requested work, without waiting for additional confirmation.
 Author: Ingo Ruhnke \<grumbel@gmail.com\>
 
 Write a concise, imperative subject, then leave a blank line and add a body
-explaining what changed and why. Include relevant behavior changes or tradeoffs
-when they help a future reader understand the commit.
+explaining what changed and why. Wrap body prose at 72 characters per line.
+Include relevant behavior changes or tradeoffs when they help a future reader
+understand the commit.
 
 For agent-authored work, add a `Co-Authored-By: <model name> <email>` trailer
 after a blank line. Use the name of the model that actually did the work and
