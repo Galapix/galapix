@@ -61,6 +61,8 @@ public:
   bool use_thumtoo;
   /** thumtoo cache root; empty → $XDG_CACHE_HOME/thumtoo or ~/.cache/thumtoo */
   std::string thumtoo_cache;
+  bool thumtoo_cache_explicit = false;
+  bool patterns_explicit = false;
 };
 
 } // namespace galapix

@@ -27,6 +27,7 @@
 #include "galapix/app.hpp"
 #include "galapix/arg_parser.hpp"
 #include "galapix/options.hpp"
+#include "galapix/server_settings.hpp"
 #include "galapix/system.hpp"
 #include "galapix/viewer_command.hpp"
 #include "util/filesystem.hpp"
@@ -77,7 +78,26 @@ Galapix::main(int argc, char** argv)
     Options opts;
     opts.threads  = 2;
     ArgParser::parse_args(argc, argv, opts);
-
+#ifdef HAVE_THUMTOO
+    auto const saved = ServerSettings::load();
+    if (opts.thumtoo_cache_explicit && opts.thumtoo_cache.empty()) {
+      std::cout << "Using the default Thumtoo cache from the command line" << std::endl;
+    }
+    if (opts.patterns_explicit && opts.patterns.empty()) {
+      std::cout << "Clearing Thumtoo queries from the command line" << std::endl;
+    }
+    report_server_settings("Restoring",
+                           {opts.thumtoo_cache_explicit ? std::string{} : saved.cache,
+                            opts.patterns_explicit ? std::vector<std::string>{} : saved.patterns});
+    report_server_settings("Using command-line",
+                           {opts.thumtoo_cache, opts.patterns});
+    if (!opts.thumtoo_cache_explicit) {
+      opts.thumtoo_cache = saved.cache;
+    }
+    if (!opts.patterns_explicit) {
+      opts.patterns = saved.patterns;
+    }
+#endif
 
     SoftwareSurfaceFactory software_surface_factory;
 

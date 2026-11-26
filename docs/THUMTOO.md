@@ -75,8 +75,20 @@ historical SQLite tile path.
 ### Remote cache (thumtoo-serve)
 
 Use **Server** in the Galapix toolbar, paste the URL printed by
-`thumtoo-serve` (including its token), and select **Connect**. Galapix adds
-viewable images from the first 50,000 cache entries to the current workspace.
+`thumtoo-serve` (including its token), enter a pattern, and select **Query**.
+Galapix adds up to 50,000 matching entries to the current workspace.
+
+After a successful query, Galapix saves the server URL and pattern and
+runs the query again at the next startup. The settings file is
+`$XDG_CONFIG_HOME/galapix/server.conf` (default
+`~/.config/galapix/server.conf`) on desktop and lives in private app
+storage on Android. Startup messages show the restored URL with the
+token omitted and list the queries being restored.
+
+On desktop, explicit `--thumtoo-cache` and `-p` options override their
+respective saved values and become the new defaults after successful use.
+Multiple `-p` options replace the saved list. Use `--thumtoo-cache ''`
+to reset to the default local cache and `-p ''` to clear saved queries.
 
 To browse another machine's thumtoo cache read-only from the command line:
 

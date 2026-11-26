@@ -28,6 +28,7 @@
 #include <logmich/log.hpp>
 
 #include "galapix/mandelbrot_tile_provider.hpp"
+#include "galapix/server_settings.hpp"
 #include "galapix/system.hpp"
 #include "galapix/viewer.hpp"
 #include "galapix/workspace.hpp"
@@ -137,18 +138,23 @@ ViewerCommand::ViewerCommand(System& system, Options const& opts) :
   , m_thumtoo()
 #endif
 {
-  m_job_manager.start_thread();
-
 #ifdef HAVE_THUMTOO
   // HAVE_THUMTOO builds always use thumtoo for file tiles (no cache4_tiles).
   thumtoo::image_library_init();
   if (thumtoo::is_remote_cache_url(m_opts.thumtoo_cache)) {
     // thumtoo-serve on another machine: same Client API, read-only, stored
     // tiles only. Throws when unreachable or the token is wrong.
-    m_thumtoo = thumtoo::Client::open_remote(
-      m_opts.thumtoo_cache, ThumtooCallbackQueue::instance().make_executor());
-    std::cout << "Using thumtoo server: " << m_thumtoo->remote_url()
-              << " (read-only; browse with -p PATTERN)" << std::endl;
+    try {
+      m_thumtoo = thumtoo::Client::open_remote(
+        m_opts.thumtoo_cache, ThumtooCallbackQueue::instance().make_executor());
+      report_server_settings("Connected to", {m_opts.thumtoo_cache, {}});
+    } catch (std::exception const&) {
+      if (m_opts.thumtoo_cache_explicit) {
+        throw;
+      }
+      std::cout << "Could not connect to the saved Thumtoo server. "
+                   "The Server panel can retry the saved query." << std::endl;
+    }
   } else {
     std::filesystem::path cache = m_opts.thumtoo_cache.empty()
                                     ? default_thumtoo_cache()
@@ -165,6 +171,7 @@ ViewerCommand::ViewerCommand(System& system, Options const& opts) :
     std::cerr << "Warning: --thumtoo requested but this binary has no thumtoo.\n";
   }
 #endif
+  m_job_manager.start_thread();
 }
 
 TileProviderPtr
@@ -284,13 +291,19 @@ ViewerCommand::run(std::vector<URL> const& urls)
       std::cout << "Pattern: " << added << " image(s) from thumtoo cache"
                 << (skipped ? (", " + std::to_string(skipped) + " skipped") : "")
                 << std::endl;
-    } else
-#endif
+    } else if (!m_patterns.empty()) {
+      std::cout << "Skipping Thumtoo queries until the server is available" << std::endl;
+    }
+    if (m_thumtoo && (m_opts.thumtoo_cache_explicit || m_opts.patterns_explicit)) {
+      ServerSettings{m_opts.thumtoo_cache, m_opts.patterns}.save();
+    }
+#else
     if (!m_patterns.empty()) {
       // Resource-DB path is stubbed (get_old_file_entries empty). Require thumtoo.
       std::cerr << "Warning: -p/--pattern needs thumtoo (HAVE_THUMTOO and a "
                    "populated cache). Resource DB pattern lookup was removed.\n";
     }
+#endif
   }
 
 #ifdef HAVE_THUMTOO

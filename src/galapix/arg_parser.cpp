@@ -48,6 +48,8 @@ ArgParser::print_usage()
             << "  -t, --threads N        Number of worker threads (default: 2)\n"
             << "  -F, --files-from FILE  Get URLs from FILE\n"
             << "  -p, --pattern PATTERN  Select images from the thumtoo cache (LIKE; */? or %/_; path prefix)\n"
+            << "      Server and query settings are saved after use. Explicit options override saved values.\n"
+            << "      Pass an empty cache or pattern argument to reset that setting.\n"
             << "  -g, --geometry WxH     Start with window size WxH\n"
             << "  -a, --anti-aliasing N  Anti-aliasing factor 0,2,4 (default: 0)\n"
             << "  -h, --help             Show this help\n"
@@ -156,7 +158,12 @@ ArgParser::parse_args(int argc, char** argv, Options& opts)
       {
         i += 1;
         if (i < argc) {
-          opts.patterns.push_back(argv[i]);
+          opts.patterns_explicit = true;
+          if (argv[i][0] == '\0') {
+            opts.patterns.clear();
+          } else {
+            opts.patterns.push_back(argv[i]);
+          }
         } else {
           raise_runtime_error(std::string("Option ") + argv[i-1] + " requires an argument");
         }
@@ -216,6 +223,7 @@ ArgParser::parse_args(int argc, char** argv, Options& opts)
         ++i;
         if (i < argc) {
           opts.thumtoo_cache = argv[i];
+          opts.thumtoo_cache_explicit = true;
         } else {
           raise_runtime_error(std::string(argv[i-1]) + " requires an argument");
         }

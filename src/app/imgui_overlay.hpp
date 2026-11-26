@@ -43,6 +43,9 @@ class ImguiOverlay
 {
 public:
   ImguiOverlay();
+#ifdef HAVE_THUMTOO
+  void set_server_query(std::string const& url, std::vector<std::string> const& patterns);
+#endif
   ~ImguiOverlay();
 
   bool init(SDL_Window* window, SDL_GLContext gl_context);
@@ -132,12 +135,15 @@ private:
   };
 
   void draw_server_panel();
+  void start_server_query(bool save_settings);
   void poll_server_connection(Viewer& viewer);
 
   bool m_server_visible = false;
   std::array<char, 4096> m_server_url{};
   std::array<char, 4096> m_server_pattern{};
   std::shared_ptr<ServerClient> m_server_client{};
+  std::string m_connected_server_url{};
+  bool m_save_server_settings = false;
   std::string m_server_status;
   std::future<ServerCatalog> m_server_connection;
 #endif

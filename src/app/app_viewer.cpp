@@ -34,6 +34,7 @@
 #include <wstdisplay/opengl_window.hpp>
 #include <wstdisplay/renderer.hpp>
 
+#include "galapix/options.hpp"
 #include "galapix/viewer.hpp"
 #include "galapix/image_tiles.hpp"
 #include "galapix/viewer_state.hpp"
@@ -107,16 +108,15 @@ float deadzone(float value, float threshold)
 
 } // namespace
 
-AppViewer::AppViewer(Size const& size, bool fullscreen, int  anti_aliasing,
-                     Viewer& viewer) :
+AppViewer::AppViewer(Options const& options, Viewer& viewer) :
   m_system(std::make_unique<wstsystem::System>()),
   m_window(m_system->create_window({
     .title = "Galapix",
     .icon = {},
-    .size = size,
-    .mode = fullscreen ? wstdisplay::OpenGLWindow::Mode::FullscreenDesktop : wstdisplay::OpenGLWindow::Mode::Window,
+    .size = options.geometry,
+    .mode = options.fullscreen ? wstdisplay::OpenGLWindow::Mode::FullscreenDesktop : wstdisplay::OpenGLWindow::Mode::Window,
     .resizable = true,
-    .anti_aliasing = anti_aliasing,
+    .anti_aliasing = options.anti_aliasing,
 #ifdef HAVE_OPENGLES2
     .api = wstdisplay::OpenGLWindow::Api::GLES2,
 #endif
@@ -126,13 +126,16 @@ AppViewer::AppViewer(Size const& size, bool fullscreen, int  anti_aliasing,
   m_canvas(),
   m_viewer(viewer),
   m_quit(false),
-  m_fullscreen(fullscreen),
+  m_fullscreen(options.fullscreen),
   m_spnav_allow_rotate(false),
   m_imgui(),
   m_key_bindings(),
   m_gamecontrollers()
 {
   m_key_bindings = make_key_bindings();
+#ifdef HAVE_THUMTOO
+  m_imgui.set_server_query(options.thumtoo_cache, options.patterns);
+#endif
   m_imgui.set_key_bindings(&m_key_bindings);
 
   // The Renderer takes the frame size in begin_frame(), only the Viewer

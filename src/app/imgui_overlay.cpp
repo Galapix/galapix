@@ -18,6 +18,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <filesystem>
+#include <iostream>
 #include <string>
 #include <string_view>
 #include <unistd.h>
@@ -53,6 +54,7 @@
 #include "thumtoo/locator_pattern.hpp"
 #endif
 
+#include "galapix/server_settings.hpp"
 #include "galapix/viewer.hpp"
 #include "galapix/image_tiles.hpp"
 #include "util/status_notify.hpp"
@@ -366,6 +368,19 @@ ImguiOverlay::init(SDL_Window* window, SDL_GLContext gl_context)
   load_icons();
   m_initialized = true;
   s_instance = this;
+#ifdef GALAPIX_ANDROID_SERVER
+  auto const settings = ServerSettings::load();
+  if (thumtoo::is_remote_cache_url(settings.cache) &&
+      settings.cache.size() < m_server_url.size() &&
+      (settings.patterns.empty() || settings.patterns.front().size() < m_server_pattern.size())) {
+    std::ranges::copy(settings.cache, m_server_url.begin());
+    if (!settings.patterns.empty()) {
+      std::ranges::copy(settings.patterns.front(), m_server_pattern.begin());
+    }
+    report_server_settings("Restoring", settings);
+    start_server_query(false);
+  }
+#endif
   // Core (libgalapix) toasts go through status_notify → here.
   set_status_notify_handler([](std::string msg, float secs) {
     ImguiOverlay::notify(std::move(msg), secs);
@@ -615,7 +630,7 @@ ImguiOverlay::draw_server_panel()
     ImGui::TextUnformatted("Server URL");
     ImGui::SetNextItemWidth(-1.0f);
     bool const url_submitted = ImGui::InputTextWithHint("##server_url",
-      m_server_client ? "Connected (enter a URL to change servers)" : "http://HOST:PORT/?token=...",
+      "http://HOST:PORT/?token=...",
       m_server_url.data(), m_server_url.size(), ImGuiInputTextFlags_EnterReturnsTrue);
     ImGui::TextUnformatted("Pattern");
     ImGui::SetNextItemWidth(-1.0f);
@@ -623,48 +638,7 @@ ImguiOverlay::draw_server_panel()
       "##server_pattern", "* (all images)", m_server_pattern.data(),
       m_server_pattern.size(), ImGuiInputTextFlags_EnterReturnsTrue);
     if ((ImGui::Button("Query") || submitted || url_submitted) && !connecting) {
-      std::string url(m_server_url.data());
-      if (!(url.empty() && m_server_client) && !thumtoo::is_remote_cache_url(url)) {
-        m_server_status = "Enter an HTTP or HTTPS server URL.";
-      } else {
-        try {
-          auto pattern = LocatorPattern::parse(m_server_pattern[0] ? m_server_pattern.data() : "*");
-          m_server_connection = std::async(std::launch::async,
-            [url = std::move(url), pattern = std::move(pattern), client = m_server_client]() mutable {
-#ifdef GALAPIX_ANDROID_SERVER
-              if (!url.empty()) {
-                client = std::make_shared<ServerClient>(url);
-              }
-              using Filter = ServerClient::ListFilter;
-              auto filter = Filter::All;
-              if (pattern.filter == LocatorPattern::Filter::PathPrefix) {
-                if (pattern.value.empty()) return ServerCatalog{std::move(client), {}};
-                pattern.value = thumtoo::file_uri_from_path(pattern.value);
-                filter = Filter::Prefix;
-              } else if (pattern.filter == LocatorPattern::Filter::Like) {
-                filter = Filter::Like;
-              }
-              auto rows = client->list(filter, pattern.value, server_catalog_limit + 1);
-              return ServerCatalog{std::move(client), std::move(rows)};
-#else
-              if (!url.empty()) {
-                client = ServerClient::open_remote(
-                  url, ThumtooCallbackQueue::instance().make_executor());
-              }
-              auto rows = pattern.list(*client, server_catalog_limit + 1);
-              ServerCatalog catalog{std::move(client), {}};
-              catalog.rows.reserve(rows.size());
-              for (auto& row : rows) {
-                catalog.rows.push_back(std::move(row.uri));
-              }
-              return catalog;
-#endif
-            });
-          m_server_status = "Connecting and loading images…";
-        } catch (std::exception const&) {
-          m_server_status = "Could not start the connection. Try again.";
-        }
-      }
+      start_server_query(true);
     }
     ImGui::EndDisabled();
 
@@ -673,6 +647,70 @@ ImguiOverlay::draw_server_panel()
     }
   }
   ImGui::End();
+}
+
+#ifdef HAVE_THUMTOO
+void
+ImguiOverlay::set_server_query(std::string const& url, std::vector<std::string> const& patterns)
+{
+  if (thumtoo::is_remote_cache_url(url) && url.size() < m_server_url.size()) {
+    std::ranges::copy(url, m_server_url.begin());
+    if (!patterns.empty() && patterns.front().size() < m_server_pattern.size()) {
+      std::ranges::copy(patterns.front(), m_server_pattern.begin());
+    }
+  }
+}
+#endif
+
+void
+ImguiOverlay::start_server_query(bool save_settings)
+{
+  std::string url(m_server_url.data());
+  if (!thumtoo::is_remote_cache_url(url)) {
+    m_server_status = "Enter an HTTP or HTTPS server URL.";
+  } else {
+    try {
+        std::string const query = m_server_pattern[0] ? m_server_pattern.data() : "*";
+      report_server_settings("Running", {url, {query}});
+      auto pattern = LocatorPattern::parse(query);
+      auto client = url == m_connected_server_url ? m_server_client : nullptr;
+      m_save_server_settings = save_settings;
+      m_server_connection = std::async(std::launch::async,
+        [url = std::move(url), pattern = std::move(pattern), client = std::move(client)]() mutable {
+#ifdef GALAPIX_ANDROID_SERVER
+          if (!client) {
+            client = std::make_shared<ServerClient>(url);
+          }
+          using Filter = ServerClient::ListFilter;
+          auto filter = Filter::All;
+          if (pattern.filter == LocatorPattern::Filter::PathPrefix) {
+            if (pattern.value.empty()) return ServerCatalog{std::move(client), {}};
+            pattern.value = thumtoo::file_uri_from_path(pattern.value);
+            filter = Filter::Prefix;
+          } else if (pattern.filter == LocatorPattern::Filter::Like) {
+            filter = Filter::Like;
+          }
+          auto rows = client->list(filter, pattern.value, server_catalog_limit + 1);
+          return ServerCatalog{std::move(client), std::move(rows)};
+#else
+          if (!client) {
+            client = ServerClient::open_remote(
+              url, ThumtooCallbackQueue::instance().make_executor());
+          }
+          auto rows = pattern.list(*client, server_catalog_limit + 1);
+          ServerCatalog catalog{std::move(client), {}};
+          catalog.rows.reserve(rows.size());
+          for (auto& row : rows) {
+            catalog.rows.push_back(std::move(row.uri));
+          }
+          return catalog;
+#endif
+        });
+      m_server_status = "Connecting and loading images…";
+    } catch (std::exception const&) {
+      m_server_status = "Could not start the connection. Try again.";
+    }
+  }
 }
 
 void
@@ -688,7 +726,7 @@ ImguiOverlay::poll_server_connection(Viewer& viewer)
 
   try {
     auto catalog = m_server_connection.get();
-    m_server_url.fill('\0');
+    m_connected_server_url = m_server_url.data();
     m_server_client = catalog.client;
     bool const limited = catalog.rows.size() > server_catalog_limit;
     if (limited) {
@@ -698,12 +736,17 @@ ImguiOverlay::poll_server_connection(Viewer& viewer)
     m_server_status = added > 0
       ? "Connected. Added " + std::to_string(added) + (added == 1 ? " image." : " images.")
       : "No viewable images matched the pattern.";
+    if (m_save_server_settings) {
+      ServerSettings{m_connected_server_url,
+                     {m_server_pattern[0] ? m_server_pattern.data() : "*"}}.save();
+    }
     if (limited) {
       m_server_status += " Results were limited to the first 50,000 matches.";
     }
   } catch (std::exception const&) {
     m_server_status = "Could not load images from the Thumtoo server. Check the URL, token and server availability.";
   }
+  std::cout << m_server_status << std::endl;
   if (!m_visible || !m_server_visible) {
     notify(m_server_status);
   }

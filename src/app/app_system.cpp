@@ -47,7 +47,7 @@ void
 AppSystem::launch_viewer(Workspace& workspace, Options& opts)
 {
   Viewer viewer(*this, &workspace);
-  AppViewer app_viewer(opts.geometry, opts.fullscreen, opts.anti_aliasing, viewer);
+  AppViewer app_viewer(opts, viewer);
   viewer.layout_tight();
   viewer.zoom_to_selection();
   app_viewer.run();

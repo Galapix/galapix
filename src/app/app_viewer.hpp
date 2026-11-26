@@ -34,13 +34,13 @@ namespace galapix {
 class Viewer;
 class FileEntry;
 class Image;
+class Options;
 class Workspace;
 
 class AppViewer
 {
 public:
-  AppViewer(Size const& geometry, bool fullscreen, int  anti_aliasing,
-            Viewer& viewer);
+  AppViewer(Options const& options, Viewer& viewer);
   ~AppViewer();
 
   void run();
