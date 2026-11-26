@@ -14,6 +14,8 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
+#include <chrono>
+
 #include "app/app_viewer.hpp"
 #include "app/imgui_overlay.hpp"
 #include "app/key_bindings.hpp"
@@ -402,17 +404,20 @@ AppViewer::process_finger_event(Uint32 type, SDL_TouchFingerEvent const& finger)
     case SDL_EVENT_FINGER_DOWN:
       // Fingers that start on an ImGui window belong to it
       if (!m_imgui.hit_test(pos.x(), pos.y())) {
-        m_viewer.on_finger_down(id, pos);
+        m_viewer.on_finger_down(id, pos, std::chrono::nanoseconds(finger.timestamp));
       }
       break;
 
     case SDL_EVENT_FINGER_MOTION:
-      m_viewer.on_finger_motion(id, pos);
+      m_viewer.on_finger_motion(id, pos, std::chrono::nanoseconds(finger.timestamp));
       break;
 
     case SDL_EVENT_FINGER_CANCELED:
+      m_viewer.cancel_touch();
+      break;
+
     case SDL_EVENT_FINGER_UP:
-      m_viewer.on_finger_up(id);
+      m_viewer.on_finger_up(id, std::chrono::nanoseconds(finger.timestamp));
       break;
 
     default:

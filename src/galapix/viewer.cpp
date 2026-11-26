@@ -16,6 +16,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -62,6 +63,15 @@
 #include "util/filesystem.hpp"
 
 namespace galapix {
+
+namespace {
+
+constexpr auto kTouchPanSampleTimeout = std::chrono::milliseconds(80);
+constexpr float kTouchPanDeceleration = 5.0f;
+constexpr float kTouchPanMinSpeed = 15.0f;
+constexpr float kTouchPanMaxSpeed = 4000.0f;
+
+} // namespace
 
 using namespace surf;
 
@@ -390,6 +400,13 @@ Viewer::draw(wstdisplay::Renderer& renderer, wstdisplay::Canvas& canvas)
 void
 Viewer::update(float delta)
 {
+  if (is_touch_coasting()) {
+    float const decay = std::exp(-kTouchPanDeceleration * delta);
+    float const distance = -std::expm1(-kTouchPanDeceleration * delta) / kTouchPanDeceleration;
+    m_state.set_offset(Vector2f(m_state.get_offset().as_vec() + m_touch_pan_velocity * distance));
+    m_touch_pan_velocity *= decay;
+  }
+
 #ifdef HAVE_THUMTOO
   process_pending_opens();
 
@@ -444,8 +461,10 @@ Viewer::on_mouse_button_up(Vector2i const& pos, MouseButton btn)
 }
 
 void
-Viewer::on_finger_down(std::int64_t id, Vector2f const& pos)
+Viewer::on_finger_down(std::int64_t id, Vector2f const& pos, std::chrono::nanoseconds time)
 {
+  m_touch_pan_velocity = glm::vec2(0.0f);
+  m_touch_sample_time = time;
 #ifdef GALAPIX_BUILTIN_ONLY
   if (!m_touch.active() && m_touch_drag.kind != ToolKind::None) {
     m_touch_tool_finger = id;
@@ -460,25 +479,47 @@ Viewer::on_finger_down(std::int64_t id, Vector2f const& pos)
 }
 
 void
-Viewer::on_finger_motion(std::int64_t id, Vector2f const& pos)
+Viewer::on_finger_motion(std::int64_t id, Vector2f const& pos, std::chrono::nanoseconds time)
 {
   if (std::optional<TouchDelta> const delta = m_touch.finger_motion(id, pos)) {
+    auto const old_offset = m_state.get_offset().as_vec();
 #ifdef GALAPIX_BUILTIN_ONLY
     if (m_touch_tool_finger == id) {
       Vector2i const pixel(static_cast<int>(pos.x()), static_cast<int>(pos.y()));
       auto const relative = pixel.as_vec() - m_touch_drag.mouse_pos.as_vec();
       tool_move(*this, m_touch_drag, pixel, Vector2i(relative));
-      return;
-    }
+      if (m_touch_drag.kind != ToolKind::Pan) {
+        return;
+      }
+    } else
 #endif
-    m_state.pinch(delta->from, delta->to, delta->zoom,
-                  m_rotation_locked ? 0.0f : delta->angle);
+    {
+      m_state.pinch(delta->from, delta->to, delta->zoom,
+                    m_rotation_locked ? 0.0f : delta->angle);
+    }
+
+    if (m_touch.finger_count() == 1) {
+      auto const elapsed = time - m_touch_sample_time;
+      m_touch_sample_time = time;
+      if (elapsed >= kTouchPanSampleTimeout) {
+        m_touch_pan_velocity = glm::vec2(0.0f);
+        return;
+      }
+      float const seconds = std::max(0.001f, std::chrono::duration<float>(elapsed).count());
+      auto const displacement = m_state.get_offset().as_vec() - old_offset;
+      float const speed = glm::length(displacement) / seconds;
+      m_touch_pan_velocity = displacement * (kTouchPanMaxSpeed / std::max(speed, kTouchPanMaxSpeed)) / seconds;
+    }
   }
 }
 
 void
-Viewer::on_finger_up(std::int64_t id)
+Viewer::on_finger_up(std::int64_t id, std::chrono::nanoseconds time)
 {
+  if (!m_touch.has_finger(id)) {
+    return;
+  }
+
 #ifdef GALAPIX_BUILTIN_ONLY
   if (m_touch_tool_finger == id) {
     m_touch_tool_finger.reset();
@@ -486,12 +527,17 @@ Viewer::on_finger_up(std::int64_t id)
   }
 #endif
   m_touch.finger_up(id);
+  if (m_touch.active() || time - m_touch_sample_time >= kTouchPanSampleTimeout) {
+    m_touch_pan_velocity = glm::vec2(0.0f);
+  }
+  m_touch_sample_time = time;
 }
 
 void
 Viewer::cancel_touch()
 {
   m_touch.cancel();
+  m_touch_pan_velocity = glm::vec2(0.0f);
 #ifdef GALAPIX_BUILTIN_ONLY
   m_touch_drag.active = false;
   m_touch_tool_finger.reset();
@@ -543,9 +589,17 @@ Viewer::on_key_down(Key key)
 }
 
 bool
+Viewer::is_touch_coasting() const
+{
+  return !m_touch.active() &&
+    glm::dot(m_touch_pan_velocity, m_touch_pan_velocity) >= kTouchPanMinSpeed * kTouchPanMinSpeed;
+}
+
+bool
 Viewer::is_active() const
 {
   return
+    is_touch_coasting() ||
     std::any_of(m_buttons.begin(), m_buttons.end(), tool_animating) ||
     tool_animating(m_key_zoom_in) ||
     tool_animating(m_key_zoom_out);

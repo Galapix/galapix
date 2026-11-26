@@ -19,6 +19,7 @@
 
 #include <array>
 #include <atomic>
+#include <chrono>
 #include <mutex>
 #include <memory>
 #include <optional>
@@ -83,11 +84,11 @@ public:
   void on_mouse_button_up(Vector2i const& pos, MouseButton btn);
 
   /** Touchscreen: one finger pans, two pinch zoom and twist rotate.
-      Positions are in screen coordinates, like the mouse. */
-  void on_finger_down(std::int64_t id, Vector2f const& pos);
-  void on_finger_motion(std::int64_t id, Vector2f const& pos);
+      Positions are in screen coordinates. Times come from the input events. */
+  void on_finger_down(std::int64_t id, Vector2f const& pos, std::chrono::nanoseconds time);
+  void on_finger_motion(std::int64_t id, Vector2f const& pos, std::chrono::nanoseconds time);
   void cancel_touch();
-  void on_finger_up(std::int64_t id);
+  void on_finger_up(std::int64_t id, std::chrono::nanoseconds time);
   bool touch_active() const { return m_touch.active(); }
 
   bool is_active() const;
@@ -181,6 +182,8 @@ public:
   geom::isize get_size() const { return m_size; }
 
 private:
+  bool is_touch_coasting() const;
+
   System& m_system;
   Workspace* m_workspace;
   JobManager m_job_manager;
@@ -208,6 +211,9 @@ private:
   ToolDrag m_key_view_rotate;
   bool m_trackball_mode;
   TouchGesture m_touch;
+  std::chrono::nanoseconds m_touch_sample_time{};
+  /** View offset change per second, sampled during a one-finger pan. */
+  glm::vec2 m_touch_pan_velocity{0.0f};
   bool m_rotation_locked = false;
   ToolDrag m_touch_drag{};
   std::optional<std::int64_t> m_touch_tool_finger{};

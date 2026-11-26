@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Ingo Ruhnke <grumbel@gmail.com>
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#include <chrono>
+
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 
@@ -82,11 +84,11 @@ void run_viewer()
           break;
         }
         if (event.type == SDL_EVENT_FINGER_DOWN) {
-          viewer.on_finger_down(finger.fingerID, pos);
+          viewer.on_finger_down(finger.fingerID, pos, std::chrono::nanoseconds(finger.timestamp));
         } else if (event.type == SDL_EVENT_FINGER_MOTION) {
-          viewer.on_finger_motion(finger.fingerID, pos);
+          viewer.on_finger_motion(finger.fingerID, pos, std::chrono::nanoseconds(finger.timestamp));
         } else {
-          viewer.on_finger_up(finger.fingerID);
+          viewer.on_finger_up(finger.fingerID, std::chrono::nanoseconds(finger.timestamp));
         }
         break;
       }

@@ -145,8 +145,8 @@ TEST(TouchGestureTest, pinch_keeps_content_under_fingers)
   Vector2f const world1 = screen2world(p1);
   Vector2f const world2 = screen2world(p2);
 
-  viewer.on_finger_down(1, p1);
-  viewer.on_finger_down(2, p2);
+  viewer.on_finger_down(1, p1, {});
+  viewer.on_finger_down(2, p2, {});
 
   // spread apart and twist well past the rotate threshold, in steps
   Vector2f q1 = p1;
@@ -155,8 +155,8 @@ TEST(TouchGestureTest, pinch_keeps_content_under_fingers)
     float const t = static_cast<float>(i) / 10.0f;
     q1 = Vector2f(100.0f - 50.0f * t, 200.0f - 150.0f * t);
     q2 = Vector2f(500.0f + 100.0f * t, 300.0f + 200.0f * t);
-    viewer.on_finger_motion(1, q1);
-    viewer.on_finger_motion(2, q2);
+    viewer.on_finger_motion(1, q1, {});
+    viewer.on_finger_motion(2, q2, {});
   }
   EXPECT_NE(state.get_angle(), 30.0f);
 
@@ -171,13 +171,13 @@ TEST(TouchGestureTest, pinch_keeps_content_under_fingers)
   Vector2f const pinned2 = screen2world(q2);
   q1 = Vector2f(0.0f, 100.0f);
   q2 = Vector2f(700.0f, 400.0f);
-  viewer.on_finger_motion(1, q1);
-  viewer.on_finger_motion(2, q2);
+  viewer.on_finger_motion(1, q1, {});
+  viewer.on_finger_motion(2, q2, {});
   expect_near(world2screen(state, size, pinned1), q1);
   expect_near(world2screen(state, size, pinned2), q2);
 
-  viewer.on_finger_up(1);
-  viewer.on_finger_up(2);
+  viewer.on_finger_up(1, {});
+  viewer.on_finger_up(2, {});
   EXPECT_FALSE(viewer.touch_active());
 }
 
@@ -197,22 +197,97 @@ TEST(TouchGestureTest, rotation_lock_preserves_pinch_zoom_and_centroid_pan)
   EXPECT_FLOAT_EQ(state.get_angle(), 0.0f);
   Vector2f const world_centroid(300.0f, 200.0f);
 
-  viewer.on_finger_down(1, Vector2f(100.0f, 100.0f));
-  viewer.on_finger_down(2, Vector2f(200.0f, 100.0f));
-  viewer.on_finger_motion(2, Vector2f(200.0f, 200.0f));
-  viewer.on_finger_motion(2, Vector2f(100.0f, 300.0f));
+  viewer.on_finger_down(1, Vector2f(100.0f, 100.0f), {});
+  viewer.on_finger_down(2, Vector2f(200.0f, 100.0f), {});
+  viewer.on_finger_motion(2, Vector2f(200.0f, 200.0f), {});
+  viewer.on_finger_motion(2, Vector2f(100.0f, 300.0f), {});
   expect_near(world2screen(state, Size(800, 600), world_centroid),
               Vector2f(100.0f, 200.0f));
   EXPECT_NEAR(state.get_scale(), 1.0f, 0.001f);
   EXPECT_FLOAT_EQ(state.get_angle(), 0.0f);
 
-  viewer.on_finger_up(2);
+  viewer.on_finger_up(2, {});
   viewer.set_rotation_locked(false);
-  viewer.on_finger_down(2, Vector2f(200.0f, 100.0f));
-  viewer.on_finger_motion(2, Vector2f(200.0f, 200.0f));
-  viewer.on_finger_motion(2, Vector2f(100.0f, 300.0f));
+  viewer.on_finger_down(2, Vector2f(200.0f, 100.0f), {});
+  viewer.on_finger_motion(2, Vector2f(200.0f, 200.0f), {});
+  viewer.on_finger_motion(2, Vector2f(100.0f, 300.0f), {});
   EXPECT_NEAR(state.get_scale(), 2.0f, 0.001f);
   EXPECT_NEAR(state.get_angle(), 45.0f, 0.001f);
+}
+
+TEST(TouchGestureTest, released_pan_coasts_in_screen_direction_and_slows)
+{
+  using namespace std::chrono_literals;
+
+  FakeSystem system;
+  Workspace workspace;
+  Viewer viewer(system, &workspace);
+  Size const size(800, 600);
+  viewer.reshape(size);
+  viewer.get_state().set_angle(30.0f);
+  viewer.get_state().set_scale(0.5f);
+
+  auto screen = [&] { return world2screen(viewer.get_state(), size, Vector2f(0.0f, 0.0f)); };
+  viewer.on_finger_down(1, Vector2f(100.0f, 100.0f), 0ms);
+  viewer.on_finger_motion(1, Vector2f(120.0f, 100.0f), 20ms);
+  EXPECT_FALSE(viewer.is_active());
+  viewer.on_finger_up(1, 25ms);
+  EXPECT_TRUE(viewer.is_active());
+
+  auto const released = screen();
+  viewer.update(0.1f);
+  auto const first = screen();
+  viewer.update(0.1f);
+  auto const second = screen();
+  EXPECT_GT(first.x(), released.x());
+  EXPECT_GT(second.x(), first.x());
+  EXPECT_LT(second.x() - first.x(), first.x() - released.x());
+  EXPECT_NEAR(second.y(), released.y(), 0.01f);
+
+  viewer.update(1.0f);
+  EXPECT_FALSE(viewer.is_active());
+  auto const stopped = screen();
+  viewer.update(0.1f);
+  expect_near(screen(), stopped);
+}
+
+TEST(TouchGestureTest, momentum_stops_on_retouch_cancel_or_paused_release)
+{
+  using namespace std::chrono_literals;
+
+  FakeSystem system;
+  Workspace workspace;
+  Viewer viewer(system, &workspace);
+  viewer.reshape(Size(800, 600));
+
+  auto drag = [&](auto time) {
+    viewer.on_finger_down(1, Vector2f(100.0f, 100.0f), time);
+    viewer.on_finger_motion(1, Vector2f(120.0f, 100.0f), time + 20ms);
+  };
+
+  drag(0ms);
+  viewer.on_finger_up(1, 200ms);
+  EXPECT_FALSE(viewer.is_active());
+
+  drag(300ms);
+  viewer.on_finger_up(1, 325ms);
+  ASSERT_TRUE(viewer.is_active());
+  viewer.on_finger_down(2, Vector2f(200.0f, 100.0f), 350ms);
+  viewer.on_finger_up(2, 360ms);
+  EXPECT_FALSE(viewer.is_active());
+
+  drag(400ms);
+  viewer.on_finger_up(1, 425ms);
+  ASSERT_TRUE(viewer.is_active());
+  viewer.cancel_touch();
+  EXPECT_FALSE(viewer.is_active());
+
+  drag(500ms);
+  viewer.on_finger_down(2, Vector2f(200.0f, 100.0f), 525ms);
+  viewer.on_finger_motion(2, Vector2f(230.0f, 100.0f), 540ms);
+  viewer.on_finger_up(2, 545ms);
+  viewer.on_finger_up(1, 550ms);
+  EXPECT_FALSE(viewer.is_active());
 }
 
 /* EOF */
