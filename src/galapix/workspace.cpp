@@ -421,10 +421,16 @@ Workspace::clear()
 void
 Workspace::prepare_tiles(wstdisplay::Device& device, Rectf const& cliprect, float zoom)
 {
+  auto const previous_use = thumtoo::lod::TileLoader::use_clock();
+  std::vector<ImageTiles*> image_tiles;
+  image_tiles.reserve(m_order.size());
   for (entt::entity const image : m_order)
   {
     Rectf const rect = get_image_rect(image);
     Tiles* const tiles = m_registry.try_get<Tiles>(image);
+    if (tiles) {
+      image_tiles.push_back(tiles->tiles.get());
+    }
 
     if (geom::intersects(rect, cliprect))
     {
@@ -441,6 +447,7 @@ Workspace::prepare_tiles(wstdisplay::Device& device, Rectf const& cliprect, floa
       }
     }
   }
+  ImageTiles::trim_caches(image_tiles, previous_use, m_tile_cache_stats);
 }
 
 void

@@ -9,6 +9,7 @@
 #ifndef HEADER_GALAPIX_GALAPIX_TEXTURE_SURFACE_HPP
 #define HEADER_GALAPIX_GALAPIX_TEXTURE_SURFACE_HPP
 
+#include <cstddef>
 #include <memory>
 
 #include <wstdisplay/device.hpp>
@@ -35,6 +36,12 @@ public:
 
   float get_width() const { return m_surface.get_width(); }
   float get_height() const { return m_surface.get_height(); }
+
+  // RGBA8 base level, excluding driver overhead.
+  std::size_t rgba_bytes() const
+  {
+    return static_cast<std::size_t>(get_width()) * static_cast<std::size_t>(get_height()) * 4;
+  }
 
 private:
   wstdisplay::Unique<wstdisplay::Texture> m_texture;

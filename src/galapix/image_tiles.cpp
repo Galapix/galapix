@@ -10,6 +10,10 @@
 
 #include <algorithm>
 #include <cstring>
+#include <functional>
+#include <optional>
+#include <unordered_set>
+#include <vector>
 
 #include <logmich/log.hpp>
 #include <surf/color.hpp>
@@ -34,6 +38,7 @@ bool ImageTiles::s_tile_debug = false;
 bool ImageTiles::s_requests_enabled = true;
 int ImageTiles::s_frame_uploads = 0;
 int ImageTiles::s_frame_upload_budget = 0;
+std::uint64_t ImageTiles::s_frame = 0;
 
 namespace {
 
@@ -168,6 +173,7 @@ ImageTiles::~ImageTiles()
 void
 ImageTiles::begin_frame(int max_uploads)
 {
+  ++s_frame;
   s_frame_uploads = 0;
   s_frame_upload_budget = max_uploads;
 }
@@ -198,6 +204,9 @@ ImageTiles::update(wstdisplay::Device& device, Rectf const& image_rect, float im
 #ifdef HAVE_THUMTOO
   poll_lqip(device);
 #endif
+  if (m_lqip.texture) {
+    m_lqip.last_frame = s_frame;
+  }
   m_plan = m_session->draw_plan();
   upload_textures(device);
 }
@@ -208,6 +217,7 @@ ImageTiles::hide()
   if (m_visible) {
     m_visible = false;
     m_session->clear_demand();
+    m_plan = {};
   }
 }
 
@@ -217,7 +227,12 @@ ImageTiles::upload_textures(wstdisplay::Device& device)
   // Textures follow the loader: evicted or invalidated cells go.
   for (auto it = m_textures.begin(); it != m_textures.end();) {
     lod::TileCell const* cell = m_loader->find(it->first);
-    it = (cell && cell->ready()) ? std::next(it) : m_textures.erase(it);
+    if (cell && cell->ready()) {
+      ++it;
+    } else {
+      m_texture_bytes -= it->second.texture->rgba_bytes();
+      it = m_textures.erase(it);
+    }
   }
 
   for (lod::DrawCommand const& cmd : m_plan.commands)
@@ -227,7 +242,11 @@ ImageTiles::upload_textures(wstdisplay::Device& device)
     }
 
     m_loader->touch(cmd.src_key);
-    if (m_textures.count(cmd.src_key) || s_frame_upload_budget <= 0) {
+    if (auto it = m_textures.find(cmd.src_key); it != m_textures.end()) {
+      it->second.last_frame = s_frame;
+      continue;
+    }
+    if (s_frame_upload_budget <= 0) {
       continue;
     }
 
@@ -236,8 +255,10 @@ ImageTiles::upload_textures(wstdisplay::Device& device)
       continue;
     }
 
-    m_textures[cmd.src_key] = texture_from_rgba(device, cell->bitmap.width, cell->bitmap.height,
-                                                cell->bitmap.bytes.data());
+    auto texture = texture_from_rgba(device, cell->bitmap.width, cell->bitmap.height,
+                                     cell->bitmap.bytes.data());
+    m_texture_bytes += texture->rgba_bytes();
+    m_textures.emplace(cmd.src_key, CachedTexture{std::move(texture), s_frame});
     s_frame_upload_budget -= 1;
     s_frame_uploads += 1;
   }
@@ -254,7 +275,7 @@ ImageTiles::upload_textures(wstdisplay::Device& device)
 void
 ImageTiles::poll_lqip(wstdisplay::Device& device)
 {
-  if (m_lqip) {
+  if (m_lqip.texture) {
     return;
   }
 
@@ -282,7 +303,8 @@ ImageTiles::poll_lqip(wstdisplay::Device& device)
     return;
   }
 
-  m_lqip = texture_from_rgba(device, img->width, img->height, img->rgba.data());
+  m_lqip = {texture_from_rgba(device, img->width, img->height, img->rgba.data()), s_frame};
+  m_texture_bytes += m_lqip.texture->rgba_bytes();
   m_session->set_has_lqip(true);
 }
 
@@ -292,7 +314,7 @@ TextureSurfacePtr
 ImageTiles::texture_for(lod::TileKey const& key) const
 {
   auto it = m_textures.find(key);
-  return it != m_textures.end() ? it->second : TextureSurfacePtr();
+  return it != m_textures.end() ? it->second.texture : TextureSurfacePtr();
 }
 
 void
@@ -306,17 +328,17 @@ ImageTiles::draw(wstdisplay::Canvas& canvas, Rectf const& image_rect, float imag
   }
 
   // Nothing to show yet: placeholder for the whole image.
-  if (!m_plan.any_tile && !m_lqip) {
+  if (!m_plan.any_tile && !m_lqip.texture) {
     canvas.fill_rect(image_rect, kPlaceholderColor);
   }
 
   auto draw_lqip = [&](lod::RectF const& content, Rectf const& dst) {
-    if (!m_lqip) {
+    if (!m_lqip.texture) {
       return;
     }
-    float const sx = m_lqip->get_width() / static_cast<float>(content_w);
-    float const sy = m_lqip->get_height() / static_cast<float>(content_h);
-    canvas.draw(m_lqip->get().region(Rectf(geom::fpoint(static_cast<float>(content.x) * sx,
+    float const sx = m_lqip.texture->get_width() / static_cast<float>(content_w);
+    float const sy = m_lqip.texture->get_height() / static_cast<float>(content_h);
+    canvas.draw(m_lqip.texture->get().region(Rectf(geom::fpoint(static_cast<float>(content.x) * sx,
                                                         static_cast<float>(content.y) * sy),
                                            geom::fsize(static_cast<float>(content.w) * sx,
                                                        static_cast<float>(content.h) * sy))),
@@ -356,11 +378,8 @@ ImageTiles::draw(wstdisplay::Canvas& canvas, Rectf const& image_rect, float imag
 void
 ImageTiles::clear()
 {
-  m_textures.clear();
-  m_lqip.reset();
+  release_textures();
   m_plan = {};
-  m_next_lqip_try = {};
-  m_session->set_has_lqip(false);
   m_loader->invalidate("cache cleared");
 }
 
@@ -368,9 +387,122 @@ void
 ImageTiles::release_textures()
 {
   m_textures.clear();
-  m_lqip.reset();
+  m_lqip = {};
+  m_texture_bytes = 0;
   m_next_lqip_try = {};
   m_session->set_has_lqip(false);
+}
+
+ImageTiles::CacheStats::CacheStats()
+{
+  constexpr std::size_t mib = 1024 * 1024;
+#ifdef __ANDROID__
+  pixel_budget = 48 * mib;
+  texture_budget = 32 * mib;
+#else
+  pixel_budget = 256 * mib;
+  texture_budget = 256 * mib;
+#endif
+}
+
+void
+ImageTiles::trim_caches(std::span<ImageTiles* const> images, std::uint64_t previous_use,
+                        CacheStats& stats)
+{
+  std::vector<lod::TileLoader*> loaders;
+  loaders.reserve(images.size());
+  stats.pixel_bytes = 0;
+  stats.texture_bytes = 0;
+  for (ImageTiles const* image : images) {
+    loaders.push_back(image->m_loader.get());
+    stats.texture_bytes += image->m_texture_bytes;
+  }
+  std::sort(loaders.begin(), loaders.end(), std::less<lod::TileLoader*>{});
+  loaders.erase(std::unique(loaders.begin(), loaders.end()), loaders.end());
+  for (auto const* loader : loaders) {
+    stats.pixel_bytes += loader->ready_bytes();
+  }
+
+  if (stats.pixel_bytes > stats.pixel_budget) {
+    struct Victim
+    {
+      lod::TileLoader* loader;
+      lod::TileKey key;
+      std::uint64_t last_used;
+      std::size_t bytes;
+    };
+    std::vector<Victim> victims;
+    for (auto* loader : loaders) {
+      for (auto const& [key, cell] : loader->cells()) {
+        // Draw-plan fallbacks and passive views can use undemanded cells.
+        if (cell.ready() && cell.last_used <= previous_use && !loader->is_demanded(key)) {
+          victims.push_back({loader, key, cell.last_used, cell.bitmap.bytes.size()});
+        }
+      }
+    }
+    std::sort(victims.begin(), victims.end(), [](auto const& a, auto const& b) {
+      return a.last_used < b.last_used;
+    });
+    std::unordered_set<lod::TileLoader*> changed;
+    for (auto const& victim : victims) {
+      if (stats.pixel_bytes <= stats.pixel_budget) {
+        break;
+      }
+      if (victim.loader->evict_ready(victim.key)) {
+        stats.pixel_bytes -= victim.bytes;
+        ++stats.tiles_evicted;
+        changed.insert(victim.loader);
+      }
+    }
+    for (auto* loader : changed) {
+      loader->notify_views();
+    }
+  }
+
+  if (stats.texture_bytes > stats.texture_budget) {
+    struct Victim
+    {
+      ImageTiles* image;
+      std::optional<lod::TileKey> key;  // LQIP has no tile key
+      std::uint64_t last_frame;
+    };
+    std::vector<Victim> victims;
+    for (ImageTiles* image : images) {
+      for (auto const& [key, entry] : image->m_textures) {
+        if (entry.last_frame != s_frame) {
+          victims.push_back({image, key, entry.last_frame});
+        }
+      }
+      auto const& lqip = image->m_lqip;
+      if (lqip.texture && lqip.last_frame != s_frame) {
+        victims.push_back({image, std::nullopt, lqip.last_frame});
+      }
+    }
+    std::sort(victims.begin(), victims.end(), [](auto const& a, auto const& b) {
+      return a.last_frame < b.last_frame;
+    });
+    for (auto const& victim : victims) {
+      if (stats.texture_bytes <= stats.texture_budget) {
+        break;
+      }
+
+      auto& image = *victim.image;
+      std::size_t bytes;
+      if (victim.key) {
+        auto const it = image.m_textures.find(*victim.key);
+        bytes = it->second.texture->rgba_bytes();
+        image.m_textures.erase(it);
+      } else {
+        bytes = image.m_lqip.texture->rgba_bytes();
+        image.m_lqip = {};
+        image.m_next_lqip_try = {};
+        image.m_session->set_has_lqip(false);
+      }
+      image.m_texture_bytes -= bytes;
+      stats.texture_bytes -= bytes;
+      ++stats.textures_evicted;
+    }
+  }
 }
 
 ImageTiles::Stats

@@ -142,7 +142,7 @@ struct TileCell {
   std::string error;            ///< Failed / Unavailable: reason (backend text)
   std::int64_t since_ms = 0;    ///< Loader clock when the state was entered
   std::int64_t retry_at_ms = 0; ///< Failed: earliest re-issue
-  std::uint64_t last_used = 0;  ///< Loader-wide LRU clock (Ready eviction)
+  std::uint64_t last_used = 0;  ///< Shared LRU clock (Ready eviction)
 
   bool ready() const noexcept
   {

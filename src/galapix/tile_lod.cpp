@@ -47,17 +47,6 @@ install_scheduler()
   });
 }
 
-lod::LoaderConfig
-loader_config()
-{
-  lod::LoaderConfig cfg;
-  // Galapix shows many images at once, keep each loader's RGBA8 cells
-  // small (biltoo: 512 MiB for its few paths). Only undemanded cells are
-  // evicted.
-  cfg.byte_budget = 64ull * 1024ull * 1024ull;
-  return cfg;
-}
-
 } // namespace
 
 std::shared_ptr<lod::TileLoader>
@@ -79,7 +68,10 @@ loader_for(TileProvider& provider)
     }
   }
 
-  auto loader = std::make_shared<lod::TileLoader>(provider.create_backend(), loader_config());
+  // Workspace enforces the combined budget after all views publish demand.
+  lod::LoaderConfig config;
+  config.byte_budget = std::numeric_limits<std::size_t>::max();
+  auto loader = std::make_shared<lod::TileLoader>(provider.create_backend(), config);
   lod::TileScheduler::instance().register_loader(loader);
 
   if (!key.empty()) {

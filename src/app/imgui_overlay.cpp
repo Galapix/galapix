@@ -921,6 +921,15 @@ ImguiOverlay::draw_status_panel(Viewer& viewer)
     ImGui::Text("  queued requests: %d", requests);
     ImGui::Text("  pending uploads: %d", uploads);
     ImGui::Text("  cells:           %d", cache_entries);
+    auto const& cache = ws->tile_cache_stats();
+    constexpr double mib = 1024.0 * 1024.0;
+    ImGui::Text("  CPU pixels: %.1f / %.0f MiB",
+                cache.pixel_bytes / mib, cache.pixel_budget / mib);
+    ImGui::Text("  GPU est.: %.1f / %.0f MiB",
+                cache.texture_bytes / mib, cache.texture_budget / mib);
+    ImGui::Text("  evicted: %llu tiles, %llu textures",
+                static_cast<unsigned long long>(cache.tiles_evicted),
+                static_cast<unsigned long long>(cache.textures_evicted));
 #ifndef GALAPIX_BUILTIN_ONLY
     ImGui::Text("  tile_debug: %s  (key toggles overlay colours)",
                 galapix::ImageTiles::tile_debug() ? "ON" : "off");

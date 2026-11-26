@@ -12,6 +12,7 @@
 #include <chrono>
 #include <map>
 #include <memory>
+#include <span>
 #include <string>
 
 #include <thumtoo/lod/tile_session.hpp>
@@ -66,6 +67,22 @@ public:
   };
   Stats stats() const;
 
+  struct CacheStats
+  {
+    CacheStats();
+
+    std::size_t pixel_bytes = 0;
+    std::size_t texture_bytes = 0;
+    std::size_t pixel_budget = 0;
+    std::size_t texture_budget = 0;
+    std::uint64_t tiles_evicted = 0;
+    std::uint64_t textures_evicted = 0;
+  };
+
+  /** Trim across all images after publishing demand and marking drawn tiles. */
+  static void trim_caches(std::span<ImageTiles* const> images, std::uint64_t previous_use,
+                          CacheStats& stats);
+
   /** One line: phase, coverage and the first failure reason. */
   std::string status_line() const;
 
@@ -92,8 +109,14 @@ private:
   std::shared_ptr<thumtoo::lod::TileLoader> m_loader;
   std::unique_ptr<thumtoo::lod::TileSession> m_session;
   thumtoo::lod::DrawPlan m_plan;
-  std::map<thumtoo::lod::TileKey, TextureSurfacePtr> m_textures;
-  TextureSurfacePtr m_lqip;
+  struct CachedTexture
+  {
+    TextureSurfacePtr texture;
+    std::uint64_t last_frame = 0;
+  };
+  std::map<thumtoo::lod::TileKey, CachedTexture> m_textures;
+  CachedTexture m_lqip;
+  std::size_t m_texture_bytes = 0;
   std::chrono::steady_clock::time_point m_next_lqip_try;
   bool m_visible;
 
@@ -101,6 +124,7 @@ private:
   static bool s_requests_enabled;
   static int s_frame_uploads;
   static int s_frame_upload_budget;
+  static std::uint64_t s_frame;
 
 public:
   ImageTiles(ImageTiles const&) = delete;

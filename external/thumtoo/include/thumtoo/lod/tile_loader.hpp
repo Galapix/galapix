@@ -151,6 +151,11 @@ public:
   bool has_ready_at_scale(int scale) const;
   /// Mark Ready cells as recently used (paint / visible).
   void touch(TileKey const& key);
+  /// Last use stamp issued by any loader, for budgets shared across sources.
+  static std::uint64_t use_clock();
+  /// Drop one undemanded Ready cell. A host batching evictions calls
+  /// notify_views() once afterwards if any cells were removed.
+  bool evict_ready(TileKey const& key);
 
   struct Stats {
     int queued = 0;
@@ -202,7 +207,6 @@ private:
   int m_content_h = 0;
   std::uint64_t m_epoch = 1;
   std::uint64_t m_next_ticket = 1;
-  std::uint64_t m_lru_clock = 0;
 
   std::map<TileKey, TileCell> m_cells;
   int m_queued = 0;

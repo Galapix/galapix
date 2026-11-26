@@ -155,6 +155,8 @@ public:
   void tile_load_stats(int& out_requests, int& out_uploads, int& out_cache_entries,
                       int* out_ready_surfaces = nullptr) const;
 
+  ImageTiles::CacheStats const& tile_cache_stats() const { return m_tile_cache_stats; }
+
   /** Print the tile status line of visible images that are not complete. */
   void print_tile_status(int limit = 24) const;
 
@@ -184,6 +186,7 @@ private:
   std::vector<entt::entity> m_order;
   LayouterPtr m_layouter;
   std::shared_ptr<SizeProbeSession> m_size_probe;
+  ImageTiles::CacheStats m_tile_cache_stats;
 
 private:
   Workspace (Workspace const&) = delete;

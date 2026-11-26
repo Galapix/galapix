@@ -11,6 +11,8 @@ namespace thumtoo::lod {
 
 namespace {
 
+std::atomic<std::uint64_t> g_use_clock{0};
+
 std::string key_label(TileKey const& k)
 {
   char buf[64];
@@ -245,7 +247,7 @@ void TileLoader::set_cell_ready(TileKey const& key, TileBitmap bitmap,
   c.error.clear();
   c.since_ms = now_ms;
   c.retry_at_ms = 0;
-  c.last_used = ++m_lru_clock;
+  c.last_used = g_use_clock.fetch_add(1, std::memory_order_relaxed) + 1;
   if (c.ready()) {
     ++m_ready_count;
     m_ready_bytes += c.bitmap.bytes.size();
@@ -437,11 +439,7 @@ void TileLoader::trim_budget()
     if (m_ready_bytes <= m_cfg.byte_budget) {
       break;
     }
-    auto it = m_cells.find(k);
-    if (it != m_cells.end()) {
-      erase_cell(it);
-      ++m_stats.evicted;
-    }
+    evict_ready(k);
   }
 }
 
@@ -589,8 +587,24 @@ void TileLoader::touch(TileKey const& key)
 {
   auto it = m_cells.find(key);
   if (it != m_cells.end() && it->second.ready()) {
-    it->second.last_used = ++m_lru_clock;
+    it->second.last_used = g_use_clock.fetch_add(1, std::memory_order_relaxed) + 1;
   }
+}
+
+std::uint64_t TileLoader::use_clock()
+{
+  return g_use_clock.load(std::memory_order_relaxed);
+}
+
+bool TileLoader::evict_ready(TileKey const& key)
+{
+  auto it = m_cells.find(key);
+  if (it == m_cells.end() || !it->second.ready() || is_demanded(key)) {
+    return false;
+  }
+  erase_cell(it);
+  ++m_stats.evicted;
+  return true;
 }
 
 TileLoader::Stats TileLoader::stats() const

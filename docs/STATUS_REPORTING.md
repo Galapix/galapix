@@ -36,7 +36,12 @@ v1.91.6). Toggle the whole chrome with **Tab** or **F1**.
 
 * Left **toolbar**: tools, grid, layouts, plus panel toggles.
 * **Status** panel (toolbar button, hidden by default): view scale/offset,
-  tile backlog, overview state (same counters as key **`l`**).
+  tile backlog, and tile cache usage and eviction counts. CPU usage counts
+  each source's decoded tile payloads once. GPU usage estimates RGBA texture
+  storage, including low-resolution placeholders. The workspace budgets are
+  48 MiB CPU and 32 MiB GPU on Android, and 256 MiB each on desktop. The
+  oldest unused entries are evicted above each budget. Tiles still demanded
+  or used for drawing can temporarily take the caches over budget.
 * **Help / Shortcuts** panel (toolbar button, hidden by default): categorized
   keyboard reference. **Click a key row** to run the matching Viewer action
   (tools, layouts, selection, cache, debug print). Chrome-only keys (Tab/F1,

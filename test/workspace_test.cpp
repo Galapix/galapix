@@ -17,6 +17,7 @@
 
 #include "galapix/components.hpp"
 #include "galapix/image_opener.hpp"
+#include "galapix/tile_lod.hpp"
 #include "galapix/workspace.hpp"
 #include "job/job_manager.hpp"
 
@@ -48,6 +49,36 @@ private:
   Size m_size;
 };
 
+class CacheTestProvider final : public TileProvider
+{
+public:
+  explicit CacheTestProvider(std::string key) : m_key(std::move(key)) {}
+
+  std::string get_loader_key() const override { return m_key; }
+  int get_max_scale() const override { return 1; }
+  int get_tilesize() const override { return 256; }
+  Size get_size() const override { return Size(512, 512); }
+
+  std::shared_ptr<thumtoo::lod::TileBackend> create_backend() override
+  {
+    struct Backend final : thumtoo::lod::TileBackend
+    {
+      void fetch(std::vector<thumtoo::lod::FetchRequest> requests, ResultFn reply) override
+      {
+        for (auto const& request : requests) {
+          reply({request.key, request.ticket, thumtoo::lod::FetchStatus::Ok,
+                 {1, 1, "rgba8", {0, 0, 0, 255}}, {}});
+        }
+      }
+      void cancel(std::vector<thumtoo::lod::TileKey> const&) override {}
+    };
+    return std::make_shared<Backend>();
+  }
+
+private:
+  std::string m_key;
+};
+
 URL
 file_url(std::string const& name)
 {
@@ -69,6 +100,49 @@ protected:
   JobManager jobs;
   ImageOpener opener;
 };
+
+TEST(WorkspaceTileCache, trims_shared_pixels_without_evicting_active_tiles)
+{
+  namespace lod = thumtoo::lod;
+  auto first = std::make_shared<CacheTestProvider>("cache-test/first");
+  auto second = std::make_shared<CacheTestProvider>("cache-test/second");
+  ImageTiles a(first);
+  ImageTiles duplicate(first);
+  ImageTiles b(second);
+  ImageTiles* images[] = {&a, &duplicate, &b};
+  auto loader_a = tile_lod::loader_for(*first);
+  auto loader_b = tile_lod::loader_for(*second);
+
+  lod::TileKey const oldest{0, 0, 0};
+  lod::TileKey const newer{0, 1, 0};
+  lod::TileKey const drawn{0, 0, 1};
+  lod::TileKey const demanded{0, 1, 1};
+  loader_b->issue({oldest}, 0);
+  ASSERT_EQ(loader_b->apply_results(0), 1);
+  loader_a->issue({newer, drawn, demanded}, 0);
+  ASSERT_EQ(loader_a->apply_results(0), 3);
+  auto const view = loader_a->add_view([] {});
+  loader_a->set_demand(view, {{demanded, 0}}, 0);
+
+  auto const previous_use = lod::TileLoader::use_clock();
+  loader_a->touch(drawn);
+  ImageTiles::CacheStats stats;
+  stats.pixel_budget = 12;
+  ImageTiles::trim_caches(images, previous_use, stats);
+  EXPECT_EQ(stats.pixel_bytes, 12u);
+  EXPECT_EQ(stats.tiles_evicted, 1u);
+  EXPECT_EQ(loader_b->find(oldest), nullptr);
+  EXPECT_NE(loader_a->find(newer), nullptr);
+
+  stats.pixel_budget = 4;
+  ImageTiles::trim_caches(images, previous_use, stats);
+  EXPECT_EQ(stats.pixel_bytes, 8u);
+  EXPECT_EQ(stats.tiles_evicted, 2u);
+  EXPECT_EQ(loader_a->find(newer), nullptr);
+  EXPECT_NE(loader_a->find(drawn), nullptr);
+  EXPECT_NE(loader_a->find(demanded), nullptr);
+  loader_a->remove_view(view);
+}
 
 TEST_F(WorkspaceTest, add_and_pick)
 {
