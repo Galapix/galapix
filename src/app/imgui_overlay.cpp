@@ -898,8 +898,8 @@ ImguiOverlay::draw_status(Viewer& viewer)
       ImGui::PopStyleColor();
     }
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort)) {
-      ImGui::SetTooltip("%s", locked ? "Unlock touch rotation and zoom" :
-                        "Reset rotation and limit touch gestures to panning");
+      ImGui::SetTooltip("%s", locked ? "Unlock touch rotation" :
+                        "Reset and lock touch rotation");
     }
   }
   ImGui::End();
