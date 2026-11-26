@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cfloat>
 #include <cstdio>
 #include <chrono>
 #include <cstdint>
@@ -22,7 +23,13 @@
 #include <unistd.h>
 #include <vector>
 
-#include <SDL3_image/SDL_image.h>
+#ifdef GALAPIX_BUILTIN_ONLY
+#  include <memory>
+#  include <surf/plugins/stb.hpp>
+#else
+#  include <SDL3_image/SDL_image.h>
+#  include <xdg.h>
+#endif
 #ifdef HAVE_OPENGLES2
 #  include <GLES2/gl2.h>
 #else
@@ -33,7 +40,6 @@
 #include <imgui_impl_opengl3.h>
 #include <imgui_impl_sdl3.h>
 #include <logmich/log.hpp>
-#include <xdg.h>
 
 #include "galapix/viewer.hpp"
 #include "galapix/image_tiles.hpp"
@@ -68,6 +74,7 @@ char const* icon_file(int index)
   return names[index];
 }
 
+#ifndef __ANDROID__
 std::filesystem::path
 executable_dir()
 {
@@ -79,6 +86,7 @@ executable_dir()
   buf[n] = '\0';
   return std::filesystem::path(buf).parent_path();
 }
+#endif
 
 } // namespace
 
@@ -100,6 +108,10 @@ ImguiOverlay::~ImguiOverlay()
 std::string
 ImguiOverlay::data_root()
 {
+#ifdef __ANDROID__
+  // SDL resolves relative paths inside the APK assets.
+  return {};
+#else
   if (char const* env = std::getenv("GALAPIX_DATADIR"); env && *env) {
     return env;
   }
@@ -134,6 +146,7 @@ ImguiOverlay::data_root()
     }
   }
   return "/usr/local/share/galapix";
+#endif
 }
 
 bool
@@ -142,6 +155,25 @@ ImguiOverlay::load_icon_png(IconId id, std::string const& filename)
   std::filesystem::path const path =
     std::filesystem::path(data_root()) / "icons" / "hicolor" / "24x24" / "actions" / filename;
 
+#ifdef GALAPIX_BUILTIN_ONLY
+  size_t length = 0;
+  std::unique_ptr<void, decltype(&SDL_free)> bytes(SDL_LoadFile(path.string().c_str(), &length), SDL_free);
+  if (!bytes) {
+    log_warn("ImGui icon load failed: {} ({})", path.string(), SDL_GetError());
+    return false;
+  }
+  surf::SoftwareSurface rgba;
+  try {
+    rgba = surf::convert(surf::stb::load_from_mem(
+      {static_cast<std::uint8_t const*>(bytes.get()), length}), surf::PixelFormat::RGBA8);
+  } catch (std::exception const& error) {
+    log_warn("ImGui icon decode failed: {} ({})", path.string(), error.what());
+    return false;
+  }
+  int const width = rgba.get_width();
+  int const height = rgba.get_height();
+  void const* pixels = rgba.get_data();
+#else
   SDL_Surface* surface = IMG_Load(path.string().c_str());
   if (!surface) {
     log_warn("ImGui icon load failed: {} ({})", path.string(), SDL_GetError());
@@ -155,6 +187,11 @@ ImguiOverlay::load_icon_png(IconId id, std::string const& filename)
     return false;
   }
 
+  int const width = rgba->w;
+  int const height = rgba->h;
+  void const* pixels = rgba->pixels;
+#endif
+
   GLuint tex = 0;
   glGenTextures(1, &tex);
   glBindTexture(GL_TEXTURE_2D, tex);
@@ -167,15 +204,17 @@ ImguiOverlay::load_icon_png(IconId id, std::string const& filename)
   glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
 #endif
   glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-  glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, rgba->w, rgba->h, 0, GL_RGBA,
-               GL_UNSIGNED_BYTE, rgba->pixels);
+  glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_RGBA,
+               GL_UNSIGNED_BYTE, pixels);
   glBindTexture(GL_TEXTURE_2D, 0);
 
   Icon& icon = m_icons[static_cast<size_t>(id)];
   icon.id = tex;
-  icon.w = rgba->w;
-  icon.h = rgba->h;
+  icon.w = width;
+  icon.h = height;
+#ifndef GALAPIX_BUILTIN_ONLY
   SDL_DestroySurface(rgba);
+#endif
   log_info("ImGui icon loaded: {} ({}x{}, tex={})", path.string(), icon.w, icon.h, icon.id);
   return true;
 }
@@ -222,6 +261,9 @@ ImguiOverlay::init(SDL_Window* window, SDL_GLContext gl_context)
   ImGui::CreateContext();
   ImGuiIO& io = ImGui::GetIO();
 
+#ifdef GALAPIX_BUILTIN_ONLY
+  io.IniFilename = nullptr;
+#else
   // Persist layout under XDG config (not cwd). Keep the string alive for
   // the whole ImGui context lifetime.
   {
@@ -236,6 +278,7 @@ ImguiOverlay::init(SDL_Window* window, SDL_GLContext gl_context)
     io.IniFilename = ini_path.c_str();
     log_info("ImGui settings: {}", ini_path);
   }
+#endif
 
   // Do not enable keyboard nav: it sets WantCaptureKeyboard whenever an
   // ImGui window is focused (e.g. after a toolbar/help click) and would
@@ -288,6 +331,7 @@ ImguiOverlay::shutdown()
   }
   set_status_notify_handler({});
   m_toasts.clear();
+  m_touch_finger.reset();
   destroy_icons();
   ImGui_ImplOpenGL3_Shutdown();
   ImGui_ImplSDL3_Shutdown();
@@ -320,9 +364,47 @@ ImguiOverlay::process_event(SDL_Event const& event)
 }
 
 bool
+ImguiOverlay::process_touch(Uint32 type, SDL_FingerID id, float x, float y)
+{
+  if (type == SDL_EVENT_FINGER_DOWN) {
+    if (!hit_test(x, y)) {
+      return false;
+    }
+    if (m_touch_finger) {
+      return true;
+    }
+    m_touch_finger = id;
+  } else if (m_touch_finger != id) {
+    return false;
+  }
+
+  ImGuiIO& io = ImGui::GetIO();
+  io.AddMouseSourceEvent(ImGuiMouseSource_TouchScreen);
+  io.AddMousePosEvent(x, y);
+  if (type == SDL_EVENT_FINGER_DOWN) {
+    io.AddMouseButtonEvent(0, true);
+  } else if (type == SDL_EVENT_FINGER_UP) {
+    io.AddMouseButtonEvent(0, false);
+    m_touch_finger.reset();
+  }
+  return true;
+}
+
+void
+ImguiOverlay::cancel_touch()
+{
+  if (m_touch_finger) {
+    ImGuiIO& io = ImGui::GetIO();
+    io.AddMousePosEvent(-FLT_MAX, -FLT_MAX);
+    io.AddMouseButtonEvent(0, false);
+    m_touch_finger.reset();
+  }
+}
+
+bool
 ImguiOverlay::hit_test(float x, float y) const
 {
-  if (!m_initialized) {
+  if (!m_initialized || !m_visible) {
     return false;
   }
   ImGuiContext const& g = *ImGui::GetCurrentContext();
@@ -512,6 +594,11 @@ ImguiOverlay::draw_status(Viewer& viewer)
       ImGui::PopID();
     };
 
+#ifdef GALAPIX_BUILTIN_ONLY
+    tool_btn(IconId::LayoutTight, "Fit image", [&] { viewer.zoom_to_selection(); });
+    tool_btn(IconId::Grid, "Toggle grid", [&] { viewer.toggle_grid(); });
+    tool_btn(IconId::GridPin, "Pin grid", [&] { viewer.toggle_pinned_grid(); });
+#else
     tool_btn(IconId::Pan, "Pan (p)", [&] { viewer.set_pan_tool(); });
     tool_btn(IconId::ZoomRect, "Zoom rect (z)", [&] { viewer.set_zoom_tool(); });
     tool_btn(IconId::GridTool, "Grid tool (y)", [&] { viewer.set_grid_tool(); });
@@ -539,10 +626,13 @@ ImguiOverlay::draw_status(Viewer& viewer)
     ImGui::Separator();
     ImGui::Spacing();
 
+#endif
     panel_toggle_btn(IconId::Status, "status_toggle",
                      "Hide status", "Show status", m_status_visible);
+#ifndef GALAPIX_BUILTIN_ONLY
     panel_toggle_btn(IconId::Help, "help_toggle",
                      "Hide help", "Show help / shortcuts", m_help_visible);
+#endif
   }
   ImGui::End();
   ImGui::PopStyleColor();
@@ -560,7 +650,14 @@ ImguiOverlay::draw_status_panel(Viewer& viewer)
 {
   float const bar_w = 48.0f;
   ImGui::SetNextWindowPos(ImVec2(bar_w + 12.0f, 12.0f), ImGuiCond_FirstUseEver);
+#ifdef GALAPIX_BUILTIN_ONLY
+  ImVec2 const display = ImGui::GetIO().DisplaySize;
+  ImGui::SetNextWindowSize(ImVec2(
+    std::clamp(display.x - bar_w - 24.0f, 1.0f, 320.0f),
+    std::clamp(display.y - 24.0f, 1.0f, 280.0f)), ImGuiCond_Always);
+#else
   ImGui::SetNextWindowSize(ImVec2(320.0f, 280.0f), ImGuiCond_FirstUseEver);
+#endif
   if (!ImGui::Begin("Status", &m_status_visible, ImGuiWindowFlags_NoCollapse)) {
     ImGui::End();
     return;
@@ -580,11 +677,13 @@ ImguiOverlay::draw_status_panel(Viewer& viewer)
     ImGui::Text("  queued requests: %d", requests);
     ImGui::Text("  pending uploads: %d", uploads);
     ImGui::Text("  cells:           %d", cache_entries);
+#ifndef GALAPIX_BUILTIN_ONLY
     ImGui::Text("  tile_debug: %s  (key toggles overlay colours)",
                 galapix::ImageTiles::tile_debug() ? "ON" : "off");
     ImGui::TextWrapped(
       "Press 'l' (print_state) for the tile status of every visible image "
       "that is not complete, with the failure reason.");
+#endif
 
     int loading = 0, complete = 0, degraded = 0, error = 0;
     ws->tile_phase_stats(loading, complete, degraded, error);

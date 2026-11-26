@@ -16,7 +16,7 @@ let
     pname = "galapix-android";
     inherit version;
     src = pkgs.lib.cleanSource ../.;
-    nativeBuildInputs = with pkgs; [ cmake ninja pkg-config jdk17 zip sdk ];
+    nativeBuildInputs = with pkgs; [ cmake ninja pkg-config jdk17 zip sdk librsvg ];
     dontConfigure = true;
     dontPatchELF = true;
     dontStrip = true;
@@ -26,7 +26,7 @@ let
       export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/${ndkVersion}"
       build_tools="$ANDROID_HOME/build-tools/${buildToolsVersion}"
       android_jar="$ANDROID_HOME/platforms/android-${compilePlatform}/android.jar"
-      mkdir -p sdl apk classes
+      mkdir -p sdl apk classes assets/icons/hicolor/24x24/actions
       cp -r ${pkgs.sdl3.src}/. sdl/
       for abi in ${pkgs.lib.concatStringsSep " " abis}; do
         cmake -S sdl -B "sdl-$abi" -G Ninja \
@@ -53,11 +53,12 @@ let
         cp -L "sdl-install-$abi/lib/libSDL3.so" "apk/lib/$abi/"
       done
 
+      cp galapix-arm64-v8a/share/galapix/icons/hicolor/24x24/actions/*.png assets/icons/hicolor/24x24/actions/
       find sdl/android-project/app/src/main/java -name '*.java' > java-sources
       javac -encoding UTF-8 --release 8 -classpath "$android_jar" -d classes @java-sources
       find classes -name '*.class' > class-files
       "$build_tools/d8" --lib "$android_jar" --min-api 21 --output apk @class-files
-      "$build_tools/aapt" package -f -M mk/android/AndroidManifest.xml -I "$android_jar" \
+      "$build_tools/aapt" package -f -M mk/android/AndroidManifest.xml -A assets -I "$android_jar" \
         --version-code ${toString versionCode} --version-name "${version}" -F apk/unsigned.apk
       (cd apk && zip -q -r unsigned.apk classes.dex lib)
       "$build_tools/zipalign" -f 4 apk/unsigned.apk apk/aligned.apk

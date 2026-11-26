@@ -244,5 +244,6 @@ connected. Each fresh APK build generates a debug signing key, so installing
 a differently signed build requires removing the previous debug app first.
 
 Galapix opens its builtin Mandelbrot image from the launcher. Drag with one
-finger to pan and pinch with two fingers to zoom. The Android build includes
+finger to pan and pinch with two fingers to zoom. The toolbar fits the image,
+toggles and pins the grid, and opens tile status. The Android build includes
 the procedural tile engine and has no file picker or media cache.

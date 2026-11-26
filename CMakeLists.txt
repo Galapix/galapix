@@ -107,7 +107,7 @@ include(GNUInstallDirs)
 # builds that already have GL; the flake enables GLES).
 option(USE_OPENGLES2 "Use OpenGL ES 2.0 instead of desktop OpenGL" OFF)
 option(GALAPIX_BUILTIN_ONLY "Build the standalone Mandelbrot viewer" ${ANDROID})
-if(ANDROID)
+if(ANDROID OR GALAPIX_BUILTIN_ONLY)
   set(USE_OPENGLES2 ON)
 endif()
 option(THREADSANITIZER "Thread Sanitizer" OFF)
@@ -293,6 +293,87 @@ target_link_libraries(libgalapix PUBLIC
 set_property(TARGET EnTT APPEND PROPERTY INTERFACE_SYSTEM_INCLUDE_DIRECTORIES
   "$<TARGET_PROPERTY:EnTT,INTERFACE_INCLUDE_DIRECTORIES>")
 
+# --- Tool icons: SVG → PNG at build time (ImGui loads PNG via SDL_image) ---
+set(GALAPIX_ICON_SVG_DIR "${CMAKE_CURRENT_SOURCE_DIR}/data/icons/svg")
+set(GALAPIX_ICON_PNG_DIR "${CMAKE_BINARY_DIR}/share/galapix/icons/hicolor/24x24/actions")
+file(MAKE_DIRECTORY "${GALAPIX_ICON_PNG_DIR}")
+
+set(_galapix_icon_names
+  pan_tool zoom_rect_tool grid_tool move_tool
+  grid grid_pin
+  layout_regular layout_tight layout_random
+  layout_solve layout_spiral layout_vertical
+  status help)
+
+find_program(GALAPIX_RSVG_CONVERT NAMES rsvg-convert)
+find_program(GALAPIX_IM_CONVERT NAMES magick convert)
+
+set(GALAPIX_ICON_PNGS "")
+foreach(_name ${_galapix_icon_names})
+  set(_svg "${GALAPIX_ICON_SVG_DIR}/${_name}.svg")
+  set(_png "${GALAPIX_ICON_PNG_DIR}/${_name}.png")
+  if(NOT EXISTS "${_svg}")
+    message(FATAL_ERROR "Missing tool icon SVG: ${_svg}")
+  endif()
+  if(GALAPIX_RSVG_CONVERT)
+    add_custom_command(
+      OUTPUT "${_png}"
+      COMMAND "${GALAPIX_RSVG_CONVERT}" -w 24 -h 24 -f png -o "${_png}" "${_svg}"
+      DEPENDS "${_svg}"
+      COMMENT "Rasterize ${_name}.svg (rsvg-convert)"
+      VERBATIM)
+  elseif(GALAPIX_IM_CONVERT)
+    add_custom_command(
+      OUTPUT "${_png}"
+      COMMAND "${GALAPIX_IM_CONVERT}" -background none -density 192 "${_svg}" -resize 24x24 "PNG32:${_png}"
+      DEPENDS "${_svg}"
+      COMMENT "Rasterize ${_name}.svg (ImageMagick)"
+      VERBATIM)
+  else()
+    message(FATAL_ERROR
+      "Need rsvg-convert or ImageMagick convert to build tool icons from SVG")
+  endif()
+  list(APPEND GALAPIX_ICON_PNGS "${_png}")
+endforeach()
+
+add_custom_target(galapix_icons ALL DEPENDS ${GALAPIX_ICON_PNGS})
+
+# String path for ImGui icon loader (avoid fragile -DSTRING= macros).
+set(GALAPIX_DEFAULT_DATADIR "${CMAKE_BINARY_DIR}/share/galapix")
+configure_file(
+  "${CMAKE_CURRENT_SOURCE_DIR}/src/app/galapix_paths.hpp.in"
+  "${CMAKE_CURRENT_BINARY_DIR}/src/app/galapix_paths.hpp"
+  @ONLY)
+if(GALAPIX_RSVG_CONVERT)
+  message(STATUS "Tool icons: SVG→PNG via ${GALAPIX_RSVG_CONVERT}")
+else()
+  message(STATUS "Tool icons: SVG→PNG via ${GALAPIX_IM_CONVERT}")
+endif()
+
+# Shared toolbar and renderer backends.
+set(IMGUI_SOURCES
+  external/imgui/imgui.cpp
+  external/imgui/imgui_draw.cpp
+  external/imgui/imgui_tables.cpp
+  external/imgui/imgui_widgets.cpp
+  external/imgui/backends/imgui_impl_sdl3.cpp
+  external/imgui/backends/imgui_impl_opengl3.cpp)
+add_library(libgalapix_overlay STATIC src/app/imgui_overlay.cpp ${IMGUI_SOURCES})
+add_dependencies(libgalapix_overlay galapix_icons)
+target_compile_options(libgalapix_overlay PRIVATE ${TINYCMMC_WARNINGS_CXX_FLAGS})
+set_source_files_properties(${IMGUI_SOURCES} PROPERTIES COMPILE_FLAGS "-w")
+target_include_directories(libgalapix_overlay SYSTEM PRIVATE
+  ${CMAKE_CURRENT_SOURCE_DIR}/external/imgui
+  ${CMAKE_CURRENT_SOURCE_DIR}/external/imgui/backends)
+target_include_directories(libgalapix_overlay PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/src)
+target_link_libraries(libgalapix_overlay PUBLIC libgalapix)
+if(GALAPIX_BUILTIN_ONLY)
+  target_compile_definitions(libgalapix_overlay PRIVATE GALAPIX_BUILTIN_ONLY)
+else()
+  find_package(SDL3_image CONFIG REQUIRED)
+  target_link_libraries(libgalapix_overlay PRIVATE xdgcpp::xdgcpp SDL3_image::SDL3_image)
+endif()
+
 if(GALAPIX_BUILTIN_ONLY)
   set(THUMTOO_LOD_ONLY ON)
   add_subdirectory("${THUMTOO_DIR}" "${CMAKE_BINARY_DIR}/thumtoo" EXCLUDE_FROM_ALL)
@@ -304,7 +385,7 @@ if(GALAPIX_BUILTIN_ONLY)
   else()
     add_executable(galapix_builtin src/main/builtin.cpp)
   endif()
-  target_link_libraries(galapix_builtin PRIVATE libgalapix)
+  target_link_libraries(galapix_builtin PRIVATE libgalapix_overlay)
   install(TARGETS galapix_builtin)
   return()
 endif()
@@ -379,93 +460,14 @@ if(WITH_THUMTOO)
 endif()
 
 
-# --- Tool icons: SVG → PNG at build time (ImGui loads PNG via SDL_image) ---
-set(GALAPIX_ICON_SVG_DIR "${CMAKE_CURRENT_SOURCE_DIR}/data/icons/svg")
-set(GALAPIX_ICON_PNG_DIR "${CMAKE_BINARY_DIR}/share/galapix/icons/hicolor/24x24/actions")
-file(MAKE_DIRECTORY "${GALAPIX_ICON_PNG_DIR}")
-
-set(_galapix_icon_names
-  pan_tool zoom_rect_tool grid_tool move_tool
-  grid grid_pin
-  layout_regular layout_tight layout_random
-  layout_solve layout_spiral layout_vertical
-  status help)
-
-find_program(GALAPIX_RSVG_CONVERT NAMES rsvg-convert)
-find_program(GALAPIX_IM_CONVERT NAMES magick convert)
-
-set(GALAPIX_ICON_PNGS "")
-foreach(_name ${_galapix_icon_names})
-  set(_svg "${GALAPIX_ICON_SVG_DIR}/${_name}.svg")
-  set(_png "${GALAPIX_ICON_PNG_DIR}/${_name}.png")
-  if(NOT EXISTS "${_svg}")
-    message(FATAL_ERROR "Missing tool icon SVG: ${_svg}")
-  endif()
-  if(GALAPIX_RSVG_CONVERT)
-    add_custom_command(
-      OUTPUT "${_png}"
-      COMMAND "${GALAPIX_RSVG_CONVERT}" -w 24 -h 24 -f png -o "${_png}" "${_svg}"
-      DEPENDS "${_svg}"
-      COMMENT "Rasterize ${_name}.svg (rsvg-convert)"
-      VERBATIM)
-  elseif(GALAPIX_IM_CONVERT)
-    add_custom_command(
-      OUTPUT "${_png}"
-      COMMAND "${GALAPIX_IM_CONVERT}" -background none -density 192 "${_svg}" -resize 24x24 "PNG32:${_png}"
-      DEPENDS "${_svg}"
-      COMMENT "Rasterize ${_name}.svg (ImageMagick)"
-      VERBATIM)
-  else()
-    message(FATAL_ERROR
-      "Need rsvg-convert or ImageMagick convert to build tool icons from SVG")
-  endif()
-  list(APPEND GALAPIX_ICON_PNGS "${_png}")
-endforeach()
-
-add_custom_target(galapix_icons ALL DEPENDS ${GALAPIX_ICON_PNGS})
-
-# String path for ImGui icon loader (avoid fragile -DSTRING= macros).
-set(GALAPIX_DEFAULT_DATADIR "${CMAKE_BINARY_DIR}/share/galapix")
-configure_file(
-  "${CMAKE_CURRENT_SOURCE_DIR}/src/app/galapix_paths.hpp.in"
-  "${CMAKE_CURRENT_BINARY_DIR}/src/app/galapix_paths.hpp"
-  @ONLY)
-if(GALAPIX_RSVG_CONVERT)
-  message(STATUS "Tool icons: SVG→PNG via ${GALAPIX_RSVG_CONVERT}")
-else()
-  message(STATUS "Tool icons: SVG→PNG via ${GALAPIX_IM_CONVERT}")
-endif()
-
-# Application shell (SDL2 window + ImGui chrome). Always built.
+# Desktop application shell.
 find_package(SDL3 CONFIG REQUIRED)
-find_package(SDL3_image CONFIG REQUIRED)
-
 file(GLOB LIBGALAPIX_APP_SOURCES src/app/*.cpp)
 list(APPEND LIBGALAPIX_APP_SOURCES ${GALAPIX_SPNAV_SOURCES})
-# Dear ImGui (vendored) — chrome overlay for the viewer.
-set(IMGUI_SOURCES
-  external/imgui/imgui.cpp
-  external/imgui/imgui_draw.cpp
-  external/imgui/imgui_tables.cpp
-  external/imgui/imgui_widgets.cpp
-  external/imgui/backends/imgui_impl_sdl3.cpp
-  external/imgui/backends/imgui_impl_opengl3.cpp)
-list(APPEND LIBGALAPIX_APP_SOURCES ${IMGUI_SOURCES})
+list(REMOVE_ITEM LIBGALAPIX_APP_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/src/app/imgui_overlay.cpp")
 add_library(libgalapix_app STATIC ${LIBGALAPIX_APP_SOURCES})
 target_compile_options(libgalapix_app PRIVATE ${TINYCMMC_WARNINGS_CXX_FLAGS})
-# ImGui is third-party; do not apply project warning flags to it.
-set_source_files_properties(${IMGUI_SOURCES} PROPERTIES COMPILE_FLAGS "-w")
-# SYSTEM so including imgui.h from our sources does not fail under WERROR.
-target_include_directories(libgalapix_app SYSTEM PUBLIC
-  ${CMAKE_CURRENT_SOURCE_DIR}/external/imgui
-  ${CMAKE_CURRENT_SOURCE_DIR}/external/imgui/backends)
-target_include_directories(libgalapix_app PUBLIC
-  ${CMAKE_CURRENT_BINARY_DIR}/src)
-target_link_libraries(libgalapix_app PUBLIC
-  libgalapix
-  xdgcpp::xdgcpp
-  SDL3::SDL3
-  SDL3_image::SDL3_image)
+target_link_libraries(libgalapix_app PUBLIC libgalapix_overlay)
 
 add_executable(galapix src/main/main.cpp)
 add_dependencies(galapix galapix_icons)

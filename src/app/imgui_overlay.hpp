@@ -10,6 +10,7 @@
 #define HEADER_GALAPIX_APP_IMGUI_OVERLAY_HPP
 
 #include <SDL3/SDL.h>
+#include <optional>
 #include <array>
 #include <chrono>
 #include <deque>
@@ -41,6 +42,9 @@ public:
 
   /** Feed SDL events. Returns true if ImGui wants to capture this event. */
   bool process_event(SDL_Event const& event);
+
+  bool process_touch(Uint32 type, SDL_FingerID id, float x, float y);
+  void cancel_touch();
 
   void begin_frame();
   void draw_status(Viewer& viewer);
@@ -107,6 +111,7 @@ private:
     std::chrono::steady_clock::time_point expires;
   };
 
+  std::optional<SDL_FingerID> m_touch_finger;
   bool m_initialized = false;
   bool m_visible = true;
   bool m_status_visible = false; // runtime stats; toolbar toggle

@@ -9,6 +9,7 @@
 #include <wstdisplay/renderer.hpp>
 #include <wstsystem/system.hpp>
 
+#include "app/imgui_overlay.hpp"
 #include "galapix/system.hpp"
 #include "galapix/viewer.hpp"
 #include "galapix/workspace.hpp"
@@ -37,16 +38,22 @@ void run_viewer()
   galapix::Viewer viewer(system, &workspace);
   viewer.open_builtin_mandelbrot();
   wstdisplay::Canvas canvas;
+  galapix::ImguiOverlay overlay;
+  if (!overlay.init(window->get_sdl_window(), SDL_GL_GetCurrentContext())) {
+    SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "Could not initialize the toolbar");
+  }
   bool fitted = false;
 
   bool foreground = true;
   auto handle_event = [&](SDL_Event const& event) {
+    overlay.process_event(event);
     switch (event.type) {
       case SDL_EVENT_QUIT:
       case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
         return false;
       case SDL_EVENT_WILL_ENTER_BACKGROUND:
         foreground = false;
+        overlay.cancel_touch();
         viewer.cancel_touch();
         break;
       case SDL_EVENT_DID_ENTER_FOREGROUND:
@@ -59,6 +66,7 @@ void run_viewer()
         break;
       case SDL_EVENT_WINDOW_FOCUS_LOST:
       case SDL_EVENT_FINGER_CANCELED:
+        overlay.cancel_touch();
         viewer.cancel_touch();
         break;
       case SDL_EVENT_FINGER_DOWN:
@@ -68,6 +76,9 @@ void run_viewer()
         auto const size = window->get_size();
         galapix::Vector2f const pos(finger.x * static_cast<float>(size.width()),
                                     finger.y * static_cast<float>(size.height()));
+        if (overlay.process_touch(event.type, finger.fingerID, pos.x(), pos.y())) {
+          break;
+        }
         if (event.type == SDL_EVENT_FINGER_DOWN) {
           viewer.on_finger_down(finger.fingerID, pos);
         } else if (event.type == SDL_EVENT_FINGER_MOTION) {
@@ -115,6 +126,9 @@ void run_viewer()
       renderer.begin_frame(size);
       viewer.draw(renderer, canvas);
       renderer.end_frame();
+      overlay.begin_frame();
+      overlay.draw_status(viewer);
+      overlay.end_frame();
       window->swap_buffers();
     }
   }
