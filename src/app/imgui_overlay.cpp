@@ -69,6 +69,11 @@ namespace {
 
 constexpr float toolbar_button_size = 32.0f;
 
+float rotation_lock_height()
+{
+  return toolbar_button_size + 2.0f * ImGui::GetStyle().WindowPadding.y;
+}
+
 int toolbar_columns(int buttons)
 {
 #ifdef GALAPIX_ANDROID_SERVER
@@ -77,7 +82,8 @@ int toolbar_columns(int buttons)
 #ifdef GALAPIX_BUILTIN_ONLY
   ImGuiStyle const& style = ImGui::GetStyle();
   float const stride = toolbar_button_size + 2.0f * style.FramePadding.y + style.ItemSpacing.y;
-  float const height = ImGui::GetIO().DisplaySize.y - 2.0f * style.WindowPadding.y;
+  float const height = ImGui::GetIO().DisplaySize.y - rotation_lock_height() -
+    2.0f * style.WindowPadding.y;
   int const rows = std::max(1, static_cast<int>((height + style.ItemSpacing.y) / stride));
   return (buttons + rows - 1) / rows;
 #else
@@ -98,9 +104,11 @@ float toolbar_width(int columns)
 #ifdef GALAPIX_ANDROID_SERVER
   button = std::max(button, min_width - 2.0f * style.WindowPadding.x);
 #endif
-  return std::max(min_width, 2.0f * style.WindowPadding.x +
+  float const lock_width = ImGui::CalcTextSize("Unlock").x +
+    2.0f * (style.FramePadding.x + style.WindowPadding.x);
+  return std::max({min_width, lock_width, 2.0f * style.WindowPadding.x +
     static_cast<float>(columns) * button +
-    static_cast<float>(columns - 1) * style.ItemSpacing.x);
+    static_cast<float>(columns - 1) * style.ItemSpacing.x});
 }
 
 char const* icon_file(int index)
@@ -773,10 +781,11 @@ ImguiOverlay::draw_status(Viewer& viewer)
 
   ImGuiIO const& io = ImGui::GetIO();
   float const bar_w = toolbar_width(toolbar_columns(static_cast<int>(IconId::Count)));
+  float const footer_y = std::max(0.0f, io.DisplaySize.y - rotation_lock_height());
 
   // --- Left vertical toolbar ---
   ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f), ImGuiCond_Always);
-  ImGui::SetNextWindowSize(ImVec2(bar_w, io.DisplaySize.y), ImGuiCond_Always);
+  ImGui::SetNextWindowSize(ImVec2(bar_w, std::max(1.0f, footer_y)), ImGuiCond_Always);
   ImGuiWindowFlags const tb_flags =
     ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
     ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoScrollbar |
@@ -871,6 +880,27 @@ ImguiOverlay::draw_status(Viewer& viewer)
     place_button();
     panel_toggle_btn(IconId::Help, "help_toggle",
                      "Hide help", "Show help / shortcuts", m_help_visible);
+  }
+  ImGui::End();
+
+  ImGui::SetNextWindowPos(ImVec2(0.0f, footer_y), ImGuiCond_Always);
+  ImGui::SetNextWindowSize(ImVec2(bar_w, rotation_lock_height()), ImGuiCond_Always);
+  if (ImGui::Begin("##rotation_lock", nullptr, tb_flags)) {
+    bool const locked = viewer.rotation_locked();
+    if (locked) {
+      ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.25f, 0.45f, 0.70f, 1.0f));
+    }
+    if (ImGui::Button(locked ? "Unlock###touch_lock" : "Lock###touch_lock",
+                      ImVec2(-1.0f, toolbar_button_size))) {
+      viewer.set_rotation_locked(!locked);
+    }
+    if (locked) {
+      ImGui::PopStyleColor();
+    }
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort)) {
+      ImGui::SetTooltip("%s", locked ? "Unlock touch rotation and zoom" :
+                        "Reset rotation and limit touch gestures to panning");
+    }
   }
   ImGui::End();
   ImGui::PopStyleColor();

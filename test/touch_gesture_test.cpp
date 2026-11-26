@@ -181,4 +181,36 @@ TEST(TouchGestureTest, pinch_keeps_content_under_fingers)
   EXPECT_FALSE(viewer.touch_active());
 }
 
+TEST(TouchGestureTest, rotation_lock_resets_angle_and_keeps_only_centroid_pan)
+{
+  FakeSystem system;
+  Workspace workspace;
+  Viewer viewer(system, &workspace);
+  viewer.reshape(Size(800, 600));
+  ViewerState& state = viewer.get_state();
+  state.set_angle(30.0f);
+  state.set_scale(0.5f);
+  state.set_offset(Vector2f(0.0f, 0.0f));
+
+  EXPECT_FALSE(viewer.rotation_locked());
+  viewer.set_rotation_locked(true);
+  EXPECT_FLOAT_EQ(state.get_angle(), 0.0f);
+
+  viewer.on_finger_down(1, Vector2f(100.0f, 100.0f));
+  viewer.on_finger_down(2, Vector2f(200.0f, 100.0f));
+  viewer.on_finger_motion(2, Vector2f(200.0f, 200.0f));
+  viewer.on_finger_motion(2, Vector2f(100.0f, 300.0f));
+  expect_near(state.get_offset(), Vector2f(-50.0f, 100.0f));
+  EXPECT_FLOAT_EQ(state.get_scale(), 0.5f);
+  EXPECT_FLOAT_EQ(state.get_angle(), 0.0f);
+
+  viewer.on_finger_up(2);
+  viewer.set_rotation_locked(false);
+  viewer.on_finger_down(2, Vector2f(200.0f, 100.0f));
+  viewer.on_finger_motion(2, Vector2f(200.0f, 200.0f));
+  viewer.on_finger_motion(2, Vector2f(100.0f, 300.0f));
+  EXPECT_NEAR(state.get_scale(), 1.0f, 0.001f);
+  EXPECT_NEAR(state.get_angle(), 45.0f, 0.001f);
+}
+
 /* EOF */

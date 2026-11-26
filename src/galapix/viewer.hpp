@@ -120,6 +120,8 @@ public:
   void rotate_view_90();
   void rotate_view_270();
   void reset_view_rotation();
+  bool rotation_locked() const { return m_rotation_locked; }
+  void set_rotation_locked(bool locked);
 
   // Other stuff
   void toggle_grid();
@@ -206,6 +208,7 @@ private:
   ToolDrag m_key_view_rotate;
   bool m_trackball_mode;
   TouchGesture m_touch;
+  bool m_rotation_locked = false;
   ToolDrag m_touch_drag{};
   std::optional<std::int64_t> m_touch_tool_finger{};
 

@@ -471,7 +471,11 @@ Viewer::on_finger_motion(std::int64_t id, Vector2f const& pos)
       return;
     }
 #endif
-    m_state.pinch(delta->from, delta->to, delta->zoom, delta->angle);
+    if (m_rotation_locked) {
+      m_state.move(Vector2f(delta->to.as_vec() - delta->from.as_vec()));
+    } else {
+      m_state.pinch(delta->from, delta->to, delta->zoom, delta->angle);
+    }
   }
 }
 
@@ -761,6 +765,16 @@ void
 Viewer::reset_view_rotation()
 {
   m_state.set_angle(0.0f);
+}
+
+void
+Viewer::set_rotation_locked(bool locked)
+{
+  m_rotation_locked = locked;
+  if (locked) {
+    reset_view_rotation();
+  }
+  redraw();
 }
 
 void
