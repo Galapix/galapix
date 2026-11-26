@@ -21,6 +21,7 @@
 #include <atomic>
 #include <mutex>
 #include <memory>
+#include <optional>
 #include <string>
 #include <thread>
 #include <vector>
@@ -85,7 +86,7 @@ public:
       Positions are in screen coordinates, like the mouse. */
   void on_finger_down(std::int64_t id, Vector2f const& pos);
   void on_finger_motion(std::int64_t id, Vector2f const& pos);
-  void cancel_touch() { m_touch.cancel(); }
+  void cancel_touch();
   void on_finger_up(std::int64_t id);
   bool touch_active() const { return m_touch.active(); }
 
@@ -197,6 +198,8 @@ private:
   ToolDrag m_key_view_rotate;
   bool m_trackball_mode;
   TouchGesture m_touch;
+  ToolDrag m_touch_drag{};
+  std::optional<std::int64_t> m_touch_tool_finger{};
 
   Vector2i m_mouse_pos;
 

@@ -53,6 +53,31 @@ ImguiOverlay* ImguiOverlay::s_instance = nullptr;
 
 namespace {
 
+constexpr float toolbar_button_size = 32.0f;
+
+int toolbar_columns(int buttons)
+{
+#ifdef GALAPIX_BUILTIN_ONLY
+  ImGuiStyle const& style = ImGui::GetStyle();
+  float const stride = toolbar_button_size + 2.0f * style.FramePadding.y + style.ItemSpacing.y;
+  float const height = ImGui::GetIO().DisplaySize.y - 2.0f * style.WindowPadding.y;
+  int const rows = std::max(1, static_cast<int>((height + style.ItemSpacing.y) / stride));
+  return (buttons + rows - 1) / rows;
+#else
+  static_cast<void>(buttons);
+  return 1;
+#endif
+}
+
+float toolbar_width(int columns)
+{
+  ImGuiStyle const& style = ImGui::GetStyle();
+  float const button = toolbar_button_size + 2.0f * style.FramePadding.x;
+  return std::max(48.0f, 2.0f * style.WindowPadding.x +
+    static_cast<float>(columns) * button +
+    static_cast<float>(columns - 1) * style.ItemSpacing.x);
+}
+
 char const* icon_file(int index)
 {
   static char const* names[] = {
@@ -436,7 +461,7 @@ ImguiOverlay::panel_toggle_btn(IconId id, char const* id_str, char const* tip_on
   Icon const& icon = m_icons[static_cast<size_t>(id)];
   ImGui::PushID(id_str);
   bool pressed = false;
-  ImVec2 const sz(32.0f, 32.0f);
+  ImVec2 const sz(toolbar_button_size, toolbar_button_size);
   if (icon.id) {
     ImTextureID const tex_id =
       static_cast<ImTextureID>(static_cast<std::uintptr_t>(icon.id));
@@ -558,7 +583,7 @@ ImguiOverlay::draw_status(Viewer& viewer)
   }
 
   ImGuiIO const& io = ImGui::GetIO();
-  float const bar_w = 48.0f;
+  float const bar_w = toolbar_width(toolbar_columns(static_cast<int>(IconId::Count)));
 
   // --- Left vertical toolbar ---
   ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f), ImGuiCond_Always);
@@ -571,11 +596,19 @@ ImguiOverlay::draw_status(Viewer& viewer)
 
   ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0.08f, 0.08f, 0.10f, 0.92f));
   if (ImGui::Begin("##toolbar", nullptr, tb_flags)) {
+    int const columns = toolbar_columns(static_cast<int>(IconId::Count));
+    int button_index = 0;
+    auto place_button = [&] {
+      if (button_index++ % columns != 0) {
+        ImGui::SameLine();
+      }
+    };
     auto tool_btn = [&](IconId id, char const* tip, auto&& action) {
+      place_button();
       Icon const& icon = m_icons[static_cast<size_t>(id)];
       ImGui::PushID(static_cast<int>(id));
       bool pressed = false;
-      ImVec2 const sz(32.0f, 32.0f);
+      ImVec2 const sz(toolbar_button_size, toolbar_button_size);
       if (icon.id) {
         ImTextureID const tex_id =
           static_cast<ImTextureID>(static_cast<std::uintptr_t>(icon.id));
@@ -594,45 +627,45 @@ ImguiOverlay::draw_status(Viewer& viewer)
       ImGui::PopID();
     };
 
-#ifdef GALAPIX_BUILTIN_ONLY
-    tool_btn(IconId::LayoutTight, "Fit image", [&] { viewer.zoom_to_selection(); });
-    tool_btn(IconId::Grid, "Toggle grid", [&] { viewer.toggle_grid(); });
-    tool_btn(IconId::GridPin, "Pin grid", [&] { viewer.toggle_pinned_grid(); });
-#else
+    auto separate_groups = [] {
+#ifndef GALAPIX_BUILTIN_ONLY
+      ImGui::Spacing();
+      ImGui::Separator();
+      ImGui::Spacing();
+#endif
+    };
+
     tool_btn(IconId::Pan, "Pan (p)", [&] { viewer.set_pan_tool(); });
     tool_btn(IconId::ZoomRect, "Zoom rect (z)", [&] { viewer.set_zoom_tool(); });
     tool_btn(IconId::GridTool, "Grid tool (y)", [&] { viewer.set_grid_tool(); });
     tool_btn(IconId::Move, "Move/resize (m)", [&] { viewer.set_move_resize_tool(); });
 
-    ImGui::Spacing();
-    ImGui::Separator();
-    ImGui::Spacing();
-
+    separate_groups();
     tool_btn(IconId::Grid, "Toggle grid (g)", [&] { viewer.toggle_grid(); });
     tool_btn(IconId::GridPin, "Pin grid (f)", [&] { viewer.toggle_pinned_grid(); });
 
-    ImGui::Spacing();
-    ImGui::Separator();
-    ImGui::Spacing();
-
+    separate_groups();
     tool_btn(IconId::LayoutRegular, "Layout regular (1)", [&] { viewer.layout_auto(); });
+#ifdef GALAPIX_BUILTIN_ONLY
+    tool_btn(IconId::LayoutTight, "Layout tight / fit image", [&] {
+      viewer.layout_tight();
+      viewer.zoom_to_selection();
+    });
+#else
     tool_btn(IconId::LayoutTight, "Layout tight (2)", [&] { viewer.layout_tight(); });
+#endif
     tool_btn(IconId::LayoutRandom, "Layout random (3)", [&] { viewer.layout_random(); });
     tool_btn(IconId::LayoutSolve, "Solve overlaps (4)", [&] { viewer.layout_solve_overlaps(); });
     tool_btn(IconId::LayoutSpiral, "Layout spiral (5)", [&] { viewer.layout_spiral(); });
     tool_btn(IconId::LayoutVertical, "Layout vertical (6)", [&] { viewer.layout_vertical(); });
 
-    ImGui::Spacing();
-    ImGui::Separator();
-    ImGui::Spacing();
-
-#endif
+    separate_groups();
+    place_button();
     panel_toggle_btn(IconId::Status, "status_toggle",
                      "Hide status", "Show status", m_status_visible);
-#ifndef GALAPIX_BUILTIN_ONLY
+    place_button();
     panel_toggle_btn(IconId::Help, "help_toggle",
                      "Hide help", "Show help / shortcuts", m_help_visible);
-#endif
   }
   ImGui::End();
   ImGui::PopStyleColor();
@@ -648,14 +681,15 @@ ImguiOverlay::draw_status(Viewer& viewer)
 void
 ImguiOverlay::draw_status_panel(Viewer& viewer)
 {
-  float const bar_w = 48.0f;
-  ImGui::SetNextWindowPos(ImVec2(bar_w + 12.0f, 12.0f), ImGuiCond_FirstUseEver);
+  float const bar_w = toolbar_width(toolbar_columns(static_cast<int>(IconId::Count)));
 #ifdef GALAPIX_BUILTIN_ONLY
+  ImGui::SetNextWindowPos(ImVec2(bar_w + 12.0f, 12.0f), ImGuiCond_Always);
   ImVec2 const display = ImGui::GetIO().DisplaySize;
   ImGui::SetNextWindowSize(ImVec2(
     std::clamp(display.x - bar_w - 24.0f, 1.0f, 320.0f),
     std::clamp(display.y - 24.0f, 1.0f, 280.0f)), ImGuiCond_Always);
 #else
+  ImGui::SetNextWindowPos(ImVec2(bar_w + 12.0f, 12.0f), ImGuiCond_FirstUseEver);
   ImGui::SetNextWindowSize(ImVec2(320.0f, 280.0f), ImGuiCond_FirstUseEver);
 #endif
   if (!ImGui::Begin("Status", &m_status_visible, ImGuiWindowFlags_NoCollapse)) {
@@ -697,9 +731,22 @@ ImguiOverlay::draw_status_panel(Viewer& viewer)
 }
 
 void
-ImguiOverlay::draw_help_panel(Viewer& viewer)
+ImguiOverlay::draw_help_panel(Viewer&)
 {
-  float const bar_w = 48.0f;
+  float const bar_w = toolbar_width(toolbar_columns(static_cast<int>(IconId::Count)));
+#ifdef GALAPIX_BUILTIN_ONLY
+  ImVec2 const display = ImGui::GetIO().DisplaySize;
+  ImGui::SetNextWindowPos(ImVec2(bar_w + 12.0f, 12.0f), ImGuiCond_Always);
+  ImGui::SetNextWindowSize(ImVec2(
+    std::clamp(display.x - bar_w - 24.0f, 1.0f, 420.0f),
+    std::clamp(display.y - 24.0f, 1.0f, 180.0f)), ImGuiCond_Always);
+  if (ImGui::Begin("Help", &m_help_visible, ImGuiWindowFlags_NoCollapse)) {
+    ImGui::TextWrapped("Select Pan to drag the image. Pinch with two fingers in any tool.");
+    ImGui::TextWrapped("Tap Layout tight to fit the image, or Status to see tile loading.");
+    ImGui::TextWrapped("Zoom rect, Grid tool, and Move use a one-finger drag.");
+  }
+  ImGui::End();
+#else
   // Place help a bit lower / right of status so both can stay open.
   ImGui::SetNextWindowPos(ImVec2(bar_w + 12.0f, 300.0f), ImGuiCond_FirstUseEver);
   ImGui::SetNextWindowSize(ImVec2(420.0f, 480.0f), ImGuiCond_FirstUseEver);
@@ -786,6 +833,7 @@ ImguiOverlay::draw_help_panel(Viewer& viewer)
   }
 
   ImGui::End();
+#endif
 }
 
 void

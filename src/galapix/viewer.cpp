@@ -251,6 +251,9 @@ Viewer::draw(wstdisplay::Renderer& renderer, wstdisplay::Canvas& canvas)
   for (ToolDrag const& drag : m_buttons) {
     tool_draw(*this, drag, canvas);
   }
+#ifdef GALAPIX_BUILTIN_ONLY
+  tool_draw(*this, m_touch_drag, canvas);
+#endif
 
   // The grid is drawn in window coordinates, unaffected by the view
   canvas.set_space(wstdisplay::Space::Screen);
@@ -443,6 +446,16 @@ Viewer::on_mouse_button_up(Vector2i const& pos, MouseButton btn)
 void
 Viewer::on_finger_down(std::int64_t id, Vector2f const& pos)
 {
+#ifdef GALAPIX_BUILTIN_ONLY
+  if (!m_touch.active() && m_touch_drag.kind != ToolKind::None) {
+    m_touch_tool_finger = id;
+    tool_down(*this, m_touch_drag,
+              Vector2i(static_cast<int>(pos.x()), static_cast<int>(pos.y())));
+  } else {
+    m_touch_drag.active = false;
+    m_touch_tool_finger.reset();
+  }
+#endif
   m_touch.finger_down(id, pos);
 }
 
@@ -450,6 +463,14 @@ void
 Viewer::on_finger_motion(std::int64_t id, Vector2f const& pos)
 {
   if (std::optional<TouchDelta> const delta = m_touch.finger_motion(id, pos)) {
+#ifdef GALAPIX_BUILTIN_ONLY
+    if (m_touch_tool_finger == id) {
+      Vector2i const pixel(static_cast<int>(pos.x()), static_cast<int>(pos.y()));
+      auto const relative = pixel.as_vec() - m_touch_drag.mouse_pos.as_vec();
+      tool_move(*this, m_touch_drag, pixel, Vector2i(relative));
+      return;
+    }
+#endif
     m_state.pinch(delta->from, delta->to, delta->zoom, delta->angle);
   }
 }
@@ -457,7 +478,23 @@ Viewer::on_finger_motion(std::int64_t id, Vector2f const& pos)
 void
 Viewer::on_finger_up(std::int64_t id)
 {
+#ifdef GALAPIX_BUILTIN_ONLY
+  if (m_touch_tool_finger == id) {
+    m_touch_tool_finger.reset();
+    tool_up(*this, m_touch_drag, m_touch_drag.mouse_pos);
+  }
+#endif
   m_touch.finger_up(id);
+}
+
+void
+Viewer::cancel_touch()
+{
+  m_touch.cancel();
+#ifdef GALAPIX_BUILTIN_ONLY
+  m_touch_drag.active = false;
+  m_touch_tool_finger.reset();
+#endif
 }
 
 void
@@ -534,6 +571,11 @@ Viewer::set_tools(ToolSet const& tools)
   log_info("{} tools selected", tools.name);
   // A drag in progress ends with the tool change
   m_buttons = {ToolDrag{tools.left}, ToolDrag{tools.middle}, ToolDrag{tools.right}};
+#ifdef GALAPIX_BUILTIN_ONLY
+  // The Pan tool keeps the normal touch gesture instead of left-button zoom.
+  m_touch_drag = ToolDrag{tools.left == ToolKind::ZoomIn ? ToolKind::None : tools.left};
+  m_touch_tool_finger.reset();
+#endif
 }
 
 void

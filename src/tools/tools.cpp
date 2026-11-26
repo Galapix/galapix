@@ -173,15 +173,19 @@ tool_up(Viewer& viewer, ToolDrag& drag, Vector2i const& pos)
     case ToolKind::ZoomRect:
       {
         Rectf const rect = rubber_band(viewer, drag);
-        viewer.get_state().zoom_to(viewer.get_size(), rect);
-        std::cout << "Zooming to: " << rect << std::endl;
+        if (rect.width() > 0.0f && rect.height() > 0.0f) {
+          viewer.get_state().zoom_to(viewer.get_size(), rect);
+          std::cout << "Zooming to: " << rect << std::endl;
+        }
       }
       break;
 
     case ToolKind::Grid:
       {
         Rectf const rect = rubber_band(viewer, drag);
-        viewer.set_grid(Vector2f(rect.left(), rect.top()), rect.size());
+        if (rect.width() > 0.0f && rect.height() > 0.0f) {
+          viewer.set_grid(Vector2f(rect.left(), rect.top()), rect.size());
+        }
       }
       break;
 
