@@ -113,7 +113,7 @@ find_package(Freetype REQUIRED)
 find_package(OpenGL)
 find_package(PkgConfig REQUIRED)
 
-pkg_search_module(SDL2 REQUIRED sdl2 IMPORTED_TARGET)
+find_package(SDL3 CONFIG REQUIRED)
 
 if(NOT TARGET babyxml::babyxml)
   find_package(babyxml REQUIRED)
@@ -151,7 +151,7 @@ target_link_libraries(wstdisplay PUBLIC
   geom::geom
   surf::surf
   logmich::logmich
-  PkgConfig::SDL2
+  SDL3::SDL3
   Threads::Threads)
 if(TARGET OpenGL::GL)
   target_link_libraries(wstdisplay PUBLIC OpenGL::GL)

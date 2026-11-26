@@ -22,7 +22,7 @@
 #include <unistd.h>
 #include <vector>
 
-#include <SDL_image.h>
+#include <SDL3_image/SDL_image.h>
 #ifdef HAVE_OPENGLES2
 #  include <GLES2/gl2.h>
 #else
@@ -31,7 +31,7 @@
 #include <imgui.h>
 #include <imgui_internal.h>
 #include <imgui_impl_opengl3.h>
-#include <imgui_impl_sdl2.h>
+#include <imgui_impl_sdl3.h>
 #include <logmich/log.hpp>
 #include <xdg.h>
 
@@ -144,12 +144,12 @@ ImguiOverlay::load_icon_png(IconId id, std::string const& filename)
 
   SDL_Surface* surface = IMG_Load(path.string().c_str());
   if (!surface) {
-    log_warn("ImGui icon load failed: {} ({})", path.string(), IMG_GetError());
+    log_warn("ImGui icon load failed: {} ({})", path.string(), SDL_GetError());
     return false;
   }
 
-  SDL_Surface* rgba = SDL_ConvertSurfaceFormat(surface, SDL_PIXELFORMAT_RGBA32, 0);
-  SDL_FreeSurface(surface);
+  SDL_Surface* rgba = SDL_ConvertSurface(surface, SDL_PIXELFORMAT_RGBA32);
+  SDL_DestroySurface(surface);
   if (!rgba) {
     log_warn("ImGui icon convert failed: {}", path.string());
     return false;
@@ -175,7 +175,7 @@ ImguiOverlay::load_icon_png(IconId id, std::string const& filename)
   icon.id = tex;
   icon.w = rgba->w;
   icon.h = rgba->h;
-  SDL_FreeSurface(rgba);
+  SDL_DestroySurface(rgba);
   log_info("ImGui icon loaded: {} ({}x{}, tex={})", path.string(), icon.w, icon.h, icon.id);
   return true;
 }
@@ -250,7 +250,7 @@ ImguiOverlay::init(SDL_Window* window, SDL_GLContext gl_context)
   style.WindowPadding = ImVec2(6.0f, 8.0f);
   style.ItemSpacing = ImVec2(4.0f, 6.0f);
 
-  if (!ImGui_ImplSDL2_InitForOpenGL(window, gl_context)) {
+  if (!ImGui_ImplSDL3_InitForOpenGL(window, gl_context)) {
     ImGui::DestroyContext();
     return false;
   }
@@ -261,7 +261,7 @@ ImguiOverlay::init(SDL_Window* window, SDL_GLContext gl_context)
   char const* glsl_version = "#version 130";
 #endif
   if (!ImGui_ImplOpenGL3_Init(glsl_version)) {
-    ImGui_ImplSDL2_Shutdown();
+    ImGui_ImplSDL3_Shutdown();
     ImGui::DestroyContext();
     return false;
   }
@@ -290,7 +290,7 @@ ImguiOverlay::shutdown()
   m_toasts.clear();
   destroy_icons();
   ImGui_ImplOpenGL3_Shutdown();
-  ImGui_ImplSDL2_Shutdown();
+  ImGui_ImplSDL3_Shutdown();
   ImGui::DestroyContext();
   m_initialized = false;
 }
@@ -301,19 +301,19 @@ ImguiOverlay::process_event(SDL_Event const& event)
   if (!m_initialized) {
     return false;
   }
-  ImGui_ImplSDL2_ProcessEvent(&event);
+  ImGui_ImplSDL3_ProcessEvent(&event);
   ImGuiIO const& io = ImGui::GetIO();
-  if (event.type == SDL_MOUSEMOTION || event.type == SDL_MOUSEBUTTONDOWN ||
-      event.type == SDL_MOUSEBUTTONUP || event.type == SDL_MOUSEWHEEL) {
+  if (event.type == SDL_EVENT_MOUSE_MOTION || event.type == SDL_EVENT_MOUSE_BUTTON_DOWN ||
+      event.type == SDL_EVENT_MOUSE_BUTTON_UP || event.type == SDL_EVENT_MOUSE_WHEEL) {
     return m_visible && io.WantCaptureMouse;
   }
   // Only swallow keyboard when ImGui actually needs text entry (none yet).
   // WantCaptureKeyboard alone is true after focusing toolbar/help windows and
   // would block Viewer shortcuts (p/z/1–6/…) until the canvas is re-clicked.
-  if (event.type == SDL_TEXTINPUT) {
+  if (event.type == SDL_EVENT_TEXT_INPUT) {
     return m_visible && io.WantTextInput;
   }
-  if (event.type == SDL_KEYDOWN || event.type == SDL_KEYUP) {
+  if (event.type == SDL_EVENT_KEY_DOWN || event.type == SDL_EVENT_KEY_UP) {
     return m_visible && io.WantTextInput;
   }
   return false;
@@ -343,7 +343,7 @@ ImguiOverlay::begin_frame()
     return;
   }
   ImGui_ImplOpenGL3_NewFrame();
-  ImGui_ImplSDL2_NewFrame();
+  ImGui_ImplSDL3_NewFrame();
   ImGui::NewFrame();
 }
 

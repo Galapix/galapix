@@ -9,7 +9,7 @@
 #ifndef HEADER_GALAPIX_APP_IMGUI_OVERLAY_HPP
 #define HEADER_GALAPIX_APP_IMGUI_OVERLAY_HPP
 
-#include <SDL.h>
+#include <SDL3/SDL.h>
 #include <array>
 #include <chrono>
 #include <deque>

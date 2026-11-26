@@ -25,7 +25,7 @@
 #include <thread>
 #include <cmath>
 #include <logmich/log.hpp>
-#include <SDL_keycode.h>
+#include <SDL3/SDL_keycode.h>
 
 #include <surf/color.hpp>
 #include <surf/transform.hpp>
@@ -74,14 +74,14 @@ bool is_touch_mouse_event(SDL_Event const& event)
 {
   switch (event.type)
   {
-    case SDL_MOUSEMOTION:
+    case SDL_EVENT_MOUSE_MOTION:
       return event.motion.which == SDL_TOUCH_MOUSEID;
 
-    case SDL_MOUSEBUTTONDOWN:
-    case SDL_MOUSEBUTTONUP:
+    case SDL_EVENT_MOUSE_BUTTON_DOWN:
+    case SDL_EVENT_MOUSE_BUTTON_UP:
       return event.button.which == SDL_TOUCH_MOUSEID;
 
-    case SDL_MOUSEWHEEL:
+    case SDL_EVENT_MOUSE_WHEEL:
       return event.wheel.which == SDL_TOUCH_MOUSEID;
 
     default:
@@ -156,9 +156,9 @@ AppViewer::~AppViewer()
   m_viewer.clear_cache();
 
   m_imgui.shutdown();
-  for(SDL_GameController* gamecontroller: m_gamecontrollers)
+  for(SDL_Gamepad* gamecontroller: m_gamecontrollers)
   {
-    SDL_GameControllerClose(gamecontroller);
+    SDL_CloseGamepad(gamecontroller);
   }
 }
 
@@ -167,8 +167,8 @@ AppViewer::process_event(SDL_Event const& event)
 {
   // Tab / F1 always toggle chrome, even when ImGui wants keyboard focus.
   // (H remains zoom-home; do not steal it for UI hide.)
-  if (event.type == SDL_KEYDOWN) {
-    SDL_Keycode const sym = event.key.keysym.sym;
+  if (event.type == SDL_EVENT_KEY_DOWN) {
+    SDL_Keycode const sym = event.key.key;
     if (sym == SDLK_F1 || sym == SDLK_TAB) {
       m_imgui.toggle();
       return;
@@ -186,11 +186,11 @@ AppViewer::process_event(SDL_Event const& event)
     return;
   }
 
-  Uint8 const* keystate = SDL_GetKeyboardState(nullptr);
+  bool const* keystate = SDL_GetKeyboardState(nullptr);
 
   switch(event.type)
   {
-    case SDL_USEREVENT:
+    case SDL_EVENT_USER:
       if (event.user.code == 0)
       {
 #ifndef HAVE_SPACE_NAVIGATOR
@@ -253,88 +253,88 @@ AppViewer::process_event(SDL_Event const& event)
       }
       break;
 
-    case SDL_JOYAXISMOTION:
+    case SDL_EVENT_JOYSTICK_AXIS_MOTION:
       break;
 
-    case SDL_JOYBALLMOTION:
+    case SDL_EVENT_JOYSTICK_BALL_MOTION:
       break;
 
-    case SDL_JOYHATMOTION:
+    case SDL_EVENT_JOYSTICK_HAT_MOTION:
       break;
 
-    case SDL_JOYBUTTONDOWN:
+    case SDL_EVENT_JOYSTICK_BUTTON_DOWN:
       break;
 
-    case SDL_JOYBUTTONUP:
+    case SDL_EVENT_JOYSTICK_BUTTON_UP:
       break;
 
-    case SDL_CONTROLLERAXISMOTION:
+    case SDL_EVENT_GAMEPAD_AXIS_MOTION:
       break;
 
-    case SDL_CONTROLLERBUTTONDOWN:
+    case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
       break;
 
-    case SDL_CONTROLLERBUTTONUP:
+    case SDL_EVENT_GAMEPAD_BUTTON_UP:
       break;
 
-    case SDL_CONTROLLERDEVICEADDED:
-      printf("SDL_CONTROLLERDEVICEADDED which:%d\n", event.cdevice.which);
-      add_gamecontroller(event.cdevice.which);
+    case SDL_EVENT_GAMEPAD_ADDED:
+      printf("SDL_EVENT_GAMEPAD_ADDED which:%u\n", event.gdevice.which);
+      add_gamecontroller(event.gdevice.which);
       break;
 
-    case SDL_CONTROLLERDEVICEREMOVED:
-      printf("SDL_CONTROLLERDEVICEREMOVED which:%d\n",  event.cdevice.which);
-      remove_gamecontroller(event.cdevice.which);
+    case SDL_EVENT_GAMEPAD_REMOVED:
+      printf("SDL_EVENT_GAMEPAD_REMOVED which:%u\n",  event.gdevice.which);
+      remove_gamecontroller(event.gdevice.which);
       break;
 
-    case SDL_CONTROLLERDEVICEREMAPPED:
-      printf("SDL_CONTROLLERDEVICEREMAPPED which:%d\n", event.cdevice.which);
+    case SDL_EVENT_GAMEPAD_REMAPPED:
+      printf("SDL_EVENT_GAMEPAD_REMAPPED which:%u\n", event.gdevice.which);
       break;
 
-    case SDL_DROPFILE:
+    case SDL_EVENT_DROP_FILE:
       {
-        char* dropped = event.drop.file;
+        char const* dropped = event.drop.data;
         if (dropped) {
           std::vector<std::string> paths{std::string(dropped)};
-          SDL_free(dropped);
-          m_viewer.open_paths(paths);
+            m_viewer.open_paths(paths);
         }
       }
       break;
 
-    case SDL_QUIT:
+    case SDL_EVENT_QUIT:
 
-      std::cout << "Viewer: SDL_QUIT received" << std::endl;
+      std::cout << "Viewer: SDL_EVENT_QUIT received" << std::endl;
       m_quit = true;
       break;
 
       //case SDL_VIDEOEXPOSE:
       //break;
 
-    case SDL_WINDOWEVENT:
+    case SDL_EVENT_WINDOW_RESIZED:
       // Forwards RESIZED → sig_resized (Viewer::reshape).
       m_window->handle_event(event.window);
       break;
 
-    case SDL_FINGERDOWN:
-    case SDL_FINGERMOTION:
-    case SDL_FINGERUP:
+    case SDL_EVENT_FINGER_DOWN:
+    case SDL_EVENT_FINGER_MOTION:
+    case SDL_EVENT_FINGER_CANCELED:
+    case SDL_EVENT_FINGER_UP:
       process_finger_event(event.type, event.tfinger);
       break;
 
-    case SDL_MOUSEMOTION:
+    case SDL_EVENT_MOUSE_MOTION:
       m_viewer.on_mouse_motion(Vector2i(event.motion.x,    event.motion.y),
                                Vector2i(event.motion.xrel, event.motion.yrel));
       break;
 
       // FIXME: When the mouse is set to left-hand mode, SDL reverses
       // the mouse buttons when a grab is active!
-    case SDL_MOUSEBUTTONDOWN:
+    case SDL_EVENT_MOUSE_BUTTON_DOWN:
       m_viewer.on_mouse_button_down(Vector2i(event.button.x, event.button.y),
                                     static_cast<MouseButton>(event.button.button));
       break;
 
-    case SDL_MOUSEBUTTONUP:
+    case SDL_EVENT_MOUSE_BUTTON_UP:
       switch(event.button.button)
       {
         default:
@@ -344,43 +344,30 @@ AppViewer::process_event(SDL_Event const& event)
       }
       break;
 
-    case SDL_MOUSEWHEEL:
+    case SDL_EVENT_MOUSE_WHEEL:
       {
-        // SDL_MOUSEWHEEL does not carry coordinates in event.button (union
-        // garbage / zeros → zoom pinned to top-left). Use current pointer.
-        int mx = 0;
-        int my = 0;
-        SDL_GetMouseState(&mx, &my);
-#if SDL_VERSION_ATLEAST(2, 26, 0)
-        if (event.wheel.mouseX != 0 || event.wheel.mouseY != 0) {
-          mx = event.wheel.mouseX;
-          my = event.wheel.mouseY;
-        }
-#endif
-        Vector2i const pos(mx, my);
-        for (int i = event.wheel.y; i < 0; ++i) {
-          m_viewer.get_state().zoom(1.1f, pos);
-        }
-        for (int i = event.wheel.y; i > 0; --i) {
-          m_viewer.get_state().zoom(1.0f / 1.1f, pos);
-        }
+        float const mx = event.wheel.mouse_x;
+        float const my = event.wheel.mouse_y;
+        float const wheel = event.wheel.direction == SDL_MOUSEWHEEL_FLIPPED ?
+          -event.wheel.y : event.wheel.y;
+        m_viewer.get_state().zoom(std::pow(1.1f, -wheel), Vector2f(mx, my));
       }
       break;
 
-    case SDL_KEYDOWN:
+    case SDL_EVENT_KEY_DOWN:
       {
         bool const shift = keystate[SDL_SCANCODE_LSHIFT] || keystate[SDL_SCANCODE_RSHIFT];
-        if (KeyBinding const* binding = find_key_binding(m_key_bindings, event.key.keysym.sym, shift)) {
+        if (KeyBinding const* binding = find_key_binding(m_key_bindings, event.key.key, shift)) {
           binding->action();
         } else {
           // held keys: Home/End zoom, Shift rotates the view
-          m_viewer.on_key_down(sdlkey2viewer(event.key.keysym.sym));
+          m_viewer.on_key_down(sdlkey2viewer(event.key.key));
         }
       }
       break;
 
-    case SDL_KEYUP:
-      m_viewer.on_key_up(sdlkey2viewer(event.key.keysym.sym));
+    case SDL_EVENT_KEY_UP:
+      m_viewer.on_key_up(sdlkey2viewer(event.key.key));
       break;
 
     default:
@@ -407,18 +394,19 @@ AppViewer::process_finger_event(Uint32 type, SDL_TouchFingerEvent const& finger)
 
   switch (type)
   {
-    case SDL_FINGERDOWN:
+    case SDL_EVENT_FINGER_DOWN:
       // Fingers that start on an ImGui window belong to it
       if (!m_imgui.hit_test(pos.x(), pos.y())) {
         m_viewer.on_finger_down(id, pos);
       }
       break;
 
-    case SDL_FINGERMOTION:
+    case SDL_EVENT_FINGER_MOTION:
       m_viewer.on_finger_motion(id, pos);
       break;
 
-    case SDL_FINGERUP:
+    case SDL_EVENT_FINGER_CANCELED:
+    case SDL_EVENT_FINGER_UP:
       m_viewer.on_finger_up(id);
       break;
 
@@ -450,15 +438,15 @@ AppViewer::make_key_bindings()
   };
 
   return {
-    {SDLK_p, false, "p", "Tools", "Pan & zoom: LMB zoom in, MMB pan, RMB zoom out", [&v] { v.set_pan_tool(); }},
-    {SDLK_z, false, "z", "Tools", "Zoom rectangle on LMB", [&v] { v.set_zoom_tool(); }},
-    {SDLK_y, false, "y", "Tools", "Grid rectangle on LMB", [&v] { v.set_grid_tool(); }},
-    {SDLK_m, false, "m", "Tools", "Move/select on LMB, resize selection on RMB", [&v] { v.set_move_resize_tool(); }},
-    {SDLK_r, false, "r", "Tools", "Move/select on LMB, rotate selection on RMB", [&v] { v.set_move_rotate_tool(); }},
-    {SDLK_t, false, "t", "Tools", "Toggle trackball mode", [&v] { v.toggle_trackball_mode(); }},
+    {SDLK_P, false, "p", "Tools", "Pan & zoom: LMB zoom in, MMB pan, RMB zoom out", [&v] { v.set_pan_tool(); }},
+    {SDLK_Z, false, "z", "Tools", "Zoom rectangle on LMB", [&v] { v.set_zoom_tool(); }},
+    {SDLK_Y, false, "y", "Tools", "Grid rectangle on LMB", [&v] { v.set_grid_tool(); }},
+    {SDLK_M, false, "m", "Tools", "Move/select on LMB, resize selection on RMB", [&v] { v.set_move_resize_tool(); }},
+    {SDLK_R, false, "r", "Tools", "Move/select on LMB, rotate selection on RMB", [&v] { v.set_move_rotate_tool(); }},
+    {SDLK_T, false, "t", "Tools", "Toggle trackball mode", [&v] { v.toggle_trackball_mode(); }},
 
-    {SDLK_h, false, "h", "View", "Zoom home", [&v] { v.zoom_home(); }},
-    {SDLK_d, false, "d", "View", "Zoom to selection (or everything)", [&v] { v.zoom_to_selection(); }},
+    {SDLK_H, false, "h", "View", "Zoom home", [&v] { v.zoom_home(); }},
+    {SDLK_D, false, "d", "View", "Zoom to selection (or everything)", [&v] { v.zoom_to_selection(); }},
     {SDLK_KP_PLUS, false, "Numpad +", "View", "Zoom in", [&v] { v.get_state().zoom(1.25f); }},
     {SDLK_KP_MINUS, false, "Numpad -", "View", "Zoom out", [&v] { v.get_state().zoom(1.0f / 1.25f); }},
     {SDLK_KP_8, false, "Numpad 8", "View", "Nudge view up", [nudge] { nudge(0.0f, +128.0f); }},
@@ -469,10 +457,10 @@ AppViewer::make_key_bindings()
     {SDLK_RIGHT, false, "Right", "View", "Rotate view +90°", [&v] { v.rotate_view_90(); }},
     {SDLK_UP, false, "Up", "View", "Reset view rotation", [&v] { v.reset_view_rotation(); }},
     {SDLK_DOWN, false, "Down", "View", "Reset view rotation", [&v] { v.reset_view_rotation(); }},
-    {SDLK_g, false, "g", "View", "Toggle grid", [&v] { v.toggle_grid(); }},
-    {SDLK_f, false, "f", "View", "Toggle pinned grid", [&v] { v.toggle_pinned_grid(); }},
-    {SDLK_b, false, "b", "View", "Cycle background color", [&v] { v.toggle_background_color(); }},
-    {SDLK_b, true, "Shift+b", "View", "Cycle background color backwards", [&v] { v.toggle_background_color(true); }},
+    {SDLK_G, false, "g", "View", "Toggle grid", [&v] { v.toggle_grid(); }},
+    {SDLK_F, false, "f", "View", "Toggle pinned grid", [&v] { v.toggle_pinned_grid(); }},
+    {SDLK_B, false, "b", "View", "Cycle background color", [&v] { v.toggle_background_color(); }},
+    {SDLK_B, true, "Shift+b", "View", "Cycle background color backwards", [&v] { v.toggle_background_color(true); }},
     {SDLK_F11, false, "F11", "View", "Toggle fullscreen", [this] { toggle_fullscreen(); }},
 
     {SDLK_1, false, "1", "Layout", "Regular layout", [&v] { v.layout_auto(); }},
@@ -481,11 +469,11 @@ AppViewer::make_key_bindings()
     {SDLK_4, false, "4", "Layout", "Solve overlaps", [&v] { v.layout_solve_overlaps(); }},
     {SDLK_5, false, "5", "Layout", "Spiral layout", [&v] { v.layout_spiral(); }},
     {SDLK_6, false, "6", "Layout", "Vertical layout", [&v] { v.layout_vertical(); }},
-    {SDLK_s, false, "s", "Layout", "Sort by name", [&v] { v.sort_image_list(); }},
-    {SDLK_s, true, "Shift+s", "Layout", "Sort by name, reverse", [&v] { v.sort_reverse_image_list(); }},
-    {SDLK_n, false, "n", "Layout", "Shuffle", [&v] { v.shuffle_image_list(); }},
+    {SDLK_S, false, "s", "Layout", "Sort by name", [&v] { v.sort_image_list(); }},
+    {SDLK_S, true, "Shift+s", "Layout", "Sort by name, reverse", [&v] { v.sort_reverse_image_list(); }},
+    {SDLK_N, false, "n", "Layout", "Shuffle", [&v] { v.shuffle_image_list(); }},
 
-    {SDLK_i, false, "i", "Selection", "Isolate selection", [&v] { v.isolate_selection(); }},
+    {SDLK_I, false, "i", "Selection", "Isolate selection", [&v] { v.isolate_selection(); }},
     {SDLK_DELETE, false, "Delete", "Selection", "Remove selection from workspace", [&v] { v.delete_selection(); }},
     {SDLK_F5, false, "F5", "Selection", "Refresh selection (not implemented)", [&v] { v.refresh_selection(); }},
 
@@ -501,13 +489,13 @@ AppViewer::make_key_bindings()
     {SDLK_PAGEDOWN, false, "PgDn", "Display", "Gamma -", [&v] { v.decrease_gamma(); }},
     {SDLK_F10, false, "F10", "Display", "Reset gamma", [&v] { v.reset_gamma(); }},
 
-    {SDLK_c, false, "c", "Tiles", "Clear tile cache", [&v] { v.clear_cache(); }},
-    {SDLK_k, false, "k", "Tiles", "Free textures of off-screen images", [&v] { v.cleanup_cache(); }},
-    {SDLK_v, false, "v", "Tiles", "Tile debug overlay (tint = pyramid scale)", [this] { toggle_tile_debug(); }},
-    {SDLK_u, false, "u", "Tiles", "Toggle tile requests (cache-only mode)", [this] { toggle_tile_requests(); }},
+    {SDLK_C, false, "c", "Tiles", "Clear tile cache", [&v] { v.clear_cache(); }},
+    {SDLK_K, false, "k", "Tiles", "Free textures of off-screen images", [&v] { v.cleanup_cache(); }},
+    {SDLK_V, false, "v", "Tiles", "Tile debug overlay (tint = pyramid scale)", [this] { toggle_tile_debug(); }},
+    {SDLK_U, false, "u", "Tiles", "Toggle tile requests (cache-only mode)", [this] { toggle_tile_requests(); }},
 
     {SDLK_SPACE, false, "Space", "Debug", "Print visible images", [&v] { v.print_images(); }},
-    {SDLK_l, false, "l", "Debug", "Print viewer and tile state", [&v] { v.print_state(); }},
+    {SDLK_L, false, "l", "Debug", "Print viewer and tile state", [&v] { v.print_state(); }},
     {SDLK_0, false, "0", "Debug", "Print image info", [&v] { v.print_info(); }},
 
     {SDLK_ESCAPE, false, "Esc", "App", "Quit", [this] { m_quit = true; }},
@@ -564,10 +552,10 @@ AppViewer::toggle_tile_requests()
 }
 
 float
-AppViewer::get_axis(SDL_GameController* gamecontroller, SDL_GameControllerAxis axis) const
+AppViewer::get_axis(SDL_Gamepad* gamecontroller, SDL_GamepadAxis axis) const
 {
   const float threshold = 0.002f; // was 0.25f; lower deadzone for finer stick control
-  int value = SDL_GameControllerGetAxis(gamecontroller, axis);
+  int value = SDL_GetGamepadAxis(gamecontroller, axis);
   if (value == 0)
   {
     return 0.0f;
@@ -583,9 +571,9 @@ AppViewer::get_axis(SDL_GameController* gamecontroller, SDL_GameControllerAxis a
 }
 
 void
-AppViewer::add_gamecontroller(int joy_id)
+AppViewer::add_gamecontroller(SDL_JoystickID joy_id)
 {
-  SDL_GameController* gamecontroller = SDL_GameControllerOpen(joy_id);
+  SDL_Gamepad* gamecontroller = SDL_OpenGamepad(joy_id);
   if (gamecontroller)
   {
     m_gamecontrollers.push_back(gamecontroller);
@@ -593,29 +581,29 @@ AppViewer::add_gamecontroller(int joy_id)
 }
 
 void
-AppViewer::remove_gamecontroller(int joy_id)
+AppViewer::remove_gamecontroller(SDL_JoystickID joy_id)
 {
   auto gamecontroller_it = std::find_if(m_gamecontrollers.begin(), m_gamecontrollers.end(),
-                                        [joy_id](SDL_GameController* gamecontroller)
+                                        [joy_id](SDL_Gamepad* gamecontroller)
                                         {
-                                          SDL_Joystick* joy = SDL_GameControllerGetJoystick(gamecontroller);
-                                          return (joy_id == SDL_JoystickInstanceID(joy));
+                                          SDL_Joystick* joy = SDL_GetGamepadJoystick(gamecontroller);
+                                          return (joy_id == SDL_GetJoystickID(joy));
                                         });
   assert(gamecontroller_it != m_gamecontrollers.end());
-  SDL_GameControllerClose(*gamecontroller_it);
+  SDL_CloseGamepad(*gamecontroller_it);
   m_gamecontrollers.erase(gamecontroller_it);
 }
 
 void
 AppViewer::update_gamecontrollers(float delta)
 {
-  const auto move_x_axis = SDL_CONTROLLER_AXIS_LEFTX;
-  const auto move_y_axis = SDL_CONTROLLER_AXIS_LEFTY;
-  const auto zoom_axis   = SDL_CONTROLLER_AXIS_RIGHTY;
-  const auto rotate_left_axis = SDL_CONTROLLER_AXIS_TRIGGERRIGHT;
-  const auto rotate_right_axis = SDL_CONTROLLER_AXIS_TRIGGERLEFT;
+  const auto move_x_axis = SDL_GAMEPAD_AXIS_LEFTX;
+  const auto move_y_axis = SDL_GAMEPAD_AXIS_LEFTY;
+  const auto zoom_axis   = SDL_GAMEPAD_AXIS_RIGHTY;
+  const auto rotate_left_axis = SDL_GAMEPAD_AXIS_RIGHT_TRIGGER;
+  const auto rotate_right_axis = SDL_GAMEPAD_AXIS_LEFT_TRIGGER;
 
-  for(SDL_GameController* gamecontroller: m_gamecontrollers)
+  for(SDL_Gamepad* gamecontroller: m_gamecontrollers)
   {
     float zoom_value = get_axis(gamecontroller, zoom_axis);
     float x_value = get_axis(gamecontroller, move_x_axis);
@@ -661,7 +649,7 @@ AppViewer::update_gamecontrollers(float delta)
       m_viewer.get_state().rotate(-rotate_right_value * delta);
     }
 
-    if (SDL_GameControllerGetButton(gamecontroller, SDL_CONTROLLER_BUTTON_BACK)) {
+    if (SDL_GetGamepadButton(gamecontroller, SDL_GAMEPAD_BUTTON_BACK)) {
       m_viewer.get_state().set_angle(0.0f);
     }
   }
@@ -670,14 +658,14 @@ AppViewer::update_gamecontrollers(float delta)
 void
 AppViewer::run()
 {
-  Uint32 ticks = SDL_GetTicks();
+  Uint64 ticks = SDL_GetTicks();
 
 #ifdef HAVE_SPACE_NAVIGATOR
   SpaceNavigator space_navigator;
   space_navigator.start_thread();
 #endif
 
-  SDL_EventState(SDL_DROPFILE, SDL_ENABLE);
+  SDL_SetEventEnabled(SDL_EVENT_DROP_FILE, true);
 
   while(!m_quit)
   {
@@ -689,7 +677,7 @@ AppViewer::run()
         process_event(event);
       }
 
-      Uint32 cticks = SDL_GetTicks();
+      Uint64 cticks = SDL_GetTicks();
       float delta = static_cast<float>(cticks - ticks) / 1000.0f;
       ticks = cticks;
 

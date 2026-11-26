@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2018 Ingo Ruhnke <grumbel@gmail.com>
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-#include <SDL.h>
+#include <SDL3/SDL.h>
 
 #include <iostream>
 #include <sstream>
@@ -25,7 +25,7 @@ System::System() :
   m_windows(),
   m_sig_event()
 {
-  if (SDL_Init(SDL_INIT_VIDEO) < 0) {
+  if (!SDL_Init(SDL_INIT_VIDEO)) {
     std::ostringstream os;
     os << "Couldn't initialize SDL: " << SDL_GetError();
     throw std::runtime_error(os.str());
@@ -79,12 +79,12 @@ System::update()
     // https://wiki.libsdl.org/SDL_EventType
     switch(event.type)
     {
-      case SDL_QUIT:
+      case SDL_EVENT_QUIT:
         // FIXME: This should be a bit more gentle, but will do for now
         m_quit = true;
         break;
 
-      case SDL_WINDOWEVENT:
+      case SDL_EVENT_WINDOW_RESIZED:
         {
           auto it = m_windows.find(event.window.windowID);
           if (it != m_windows.end()) {
@@ -93,69 +93,67 @@ System::update()
         }
         break;
 
-      case SDL_SYSWMEVENT:
-        break;
 
-      case SDL_KEYUP:
-      case SDL_KEYDOWN:
+      case SDL_EVENT_KEY_UP:
+      case SDL_EVENT_KEY_DOWN:
         sig_keyboard_event(event.key);
         break;
 
-      case SDL_TEXTEDITING:
+      case SDL_EVENT_TEXT_EDITING:
         sig_text_editing_event(event.edit);
         break;
 
-      case SDL_TEXTINPUT:
+      case SDL_EVENT_TEXT_INPUT:
         sig_text_input_event(event.text);
         break;
 
-      case SDL_KEYMAPCHANGED:
+      case SDL_EVENT_KEYMAP_CHANGED:
         break;
 
-      case SDL_MOUSEMOTION:
+      case SDL_EVENT_MOUSE_MOTION:
         sig_mouse_motion_event(event.motion);
         break;
 
-      case SDL_MOUSEBUTTONUP:
-      case SDL_MOUSEBUTTONDOWN:
+      case SDL_EVENT_MOUSE_BUTTON_UP:
+      case SDL_EVENT_MOUSE_BUTTON_DOWN:
         sig_mouse_button_event(event.button);
         break;
 
-      case SDL_JOYDEVICEADDED:
-      case SDL_JOYDEVICEREMOVED:
-      case SDL_JOYAXISMOTION:
-      case SDL_JOYBALLMOTION:
-      case SDL_JOYHATMOTION:
-      case SDL_JOYBUTTONUP:
-      case SDL_JOYBUTTONDOWN:
+      case SDL_EVENT_JOYSTICK_ADDED:
+      case SDL_EVENT_JOYSTICK_REMOVED:
+      case SDL_EVENT_JOYSTICK_AXIS_MOTION:
+      case SDL_EVENT_JOYSTICK_BALL_MOTION:
+      case SDL_EVENT_JOYSTICK_HAT_MOTION:
+      case SDL_EVENT_JOYSTICK_BUTTON_UP:
+      case SDL_EVENT_JOYSTICK_BUTTON_DOWN:
         break;
 
-      case SDL_CONTROLLERDEVICEREMOVED:
-      case SDL_CONTROLLERDEVICEREMAPPED:
-      case SDL_CONTROLLERAXISMOTION:
-      case SDL_CONTROLLERBUTTONUP:
-      case SDL_CONTROLLERBUTTONDOWN:
-      case SDL_CONTROLLERDEVICEADDED:
+      case SDL_EVENT_GAMEPAD_REMOVED:
+      case SDL_EVENT_GAMEPAD_REMAPPED:
+      case SDL_EVENT_GAMEPAD_AXIS_MOTION:
+      case SDL_EVENT_GAMEPAD_BUTTON_UP:
+      case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
+      case SDL_EVENT_GAMEPAD_ADDED:
         break;
 
-      case SDL_CLIPBOARDUPDATE:
+      case SDL_EVENT_CLIPBOARD_UPDATE:
         break;
 
-      case SDL_DROPFILE:
-      case SDL_DROPTEXT:
-      case SDL_DROPBEGIN:
-      case SDL_DROPCOMPLETE:
+      case SDL_EVENT_DROP_FILE:
+      case SDL_EVENT_DROP_TEXT:
+      case SDL_EVENT_DROP_BEGIN:
+      case SDL_EVENT_DROP_COMPLETE:
         break;
 
-      case SDL_AUDIODEVICEADDED:
-      case SDL_AUDIODEVICEREMOVED:
+      case SDL_EVENT_AUDIO_DEVICE_ADDED:
+      case SDL_EVENT_AUDIO_DEVICE_REMOVED:
         break;
 
-      case SDL_RENDER_TARGETS_RESET:
-      case SDL_RENDER_DEVICE_RESET:
+      case SDL_EVENT_RENDER_TARGETS_RESET:
+      case SDL_EVENT_RENDER_DEVICE_RESET:
         break;
 
-      case SDL_USEREVENT:
+      case SDL_EVENT_USER:
         break;
 
       default:

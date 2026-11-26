@@ -3,7 +3,6 @@
 
 #include <wstdisplay/opengl_window.hpp>
 
-#include <bit>
 #include <stdexcept>
 
 #include <logmich/log.hpp>
@@ -89,11 +88,11 @@ OpenGLWindow::create(Params const& params, Api api)
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);
   }
 
-  uint32_t flags = SDL_WINDOW_OPENGL | SDL_WINDOW_ALLOW_HIGHDPI;
+  SDL_WindowFlags flags = SDL_WINDOW_OPENGL | SDL_WINDOW_HIGH_PIXEL_DENSITY;
   if (params.mode == Mode::Fullscreen) {
     flags |= SDL_WINDOW_FULLSCREEN;
   } else if (params.mode == Mode::FullscreenDesktop) {
-    flags |= SDL_WINDOW_FULLSCREEN_DESKTOP;
+    flags |= SDL_WINDOW_FULLSCREEN;
   }
   if (params.resizable) {
     flags |= SDL_WINDOW_RESIZABLE;
@@ -105,7 +104,6 @@ OpenGLWindow::create(Params const& params, Api api)
   char const* api_name = (api == Api::GLES2) ? "GLES 2.0" : "GL 3.3 core";
 
   m_window = SDL_CreateWindow(params.title.c_str(),
-                              SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED,
                               params.size.width(), params.size.height(),
                               flags);
   if (m_window == nullptr) {
@@ -123,7 +121,9 @@ OpenGLWindow::create(Params const& params, Api api)
   set_vsync(params.vsync);
 
   try {
-    m_device = std::make_unique<Device>(&SDL_GL_GetProcAddress);
+    m_device = std::make_unique<Device>([](char const* name) {
+      return reinterpret_cast<void*>(SDL_GL_GetProcAddress(name));
+    });
     m_renderer = std::make_unique<Renderer>(*m_device);
   } catch (std::exception const& err) {
     log_warn("OpenGLWindow: couldn't initialize renderer on {}: {}", api_name, err.what());
@@ -141,7 +141,7 @@ OpenGLWindow::destroy()
   m_renderer.reset();
   m_device.reset();
   if (m_gl_context != nullptr) {
-    SDL_GL_DeleteContext(m_gl_context);
+    SDL_GL_DestroyContext(m_gl_context);
     m_gl_context = nullptr;
   }
   if (m_window != nullptr) {
@@ -170,27 +170,13 @@ OpenGLWindow::set_icon(std::filesystem::path const& filename)
   surf::SoftwareSurface const pixeldata = surf::SoftwareSurface::from_file(filename);
   bool const rgb = pixeldata.get_format() == surf::PixelFormat::RGB8;
 
-  // byte order R, G, B, A in memory
-  uint32_t rmask, gmask, bmask, amask;
-  if constexpr (std::endian::native == std::endian::big) {
-    rmask = rgb ? 0xff0000 : 0xff000000;
-    gmask = rgb ? 0x00ff00 : 0x00ff0000;
-    bmask = rgb ? 0x0000ff : 0x0000ff00;
-    amask = rgb ? 0 : 0x000000ff;
-  } else {
-    rmask = 0x000000ff;
-    gmask = 0x0000ff00;
-    bmask = 0x00ff0000;
-    amask = rgb ? 0 : 0xff000000;
-  }
-
-  SDL_Surface* sdl_surface = SDL_CreateRGBSurfaceFrom(const_cast<void*>(pixeldata.get_data()),
-                                                      pixeldata.get_width(), pixeldata.get_height(),
-                                                      rgb ? 24 : 32, pixeldata.get_pitch(),
-                                                      rmask, gmask, bmask, amask);
+  SDL_Surface* sdl_surface = SDL_CreateSurfaceFrom(
+    pixeldata.get_width(), pixeldata.get_height(),
+    rgb ? SDL_PIXELFORMAT_RGB24 : SDL_PIXELFORMAT_RGBA32,
+    const_cast<void*>(pixeldata.get_data()), pixeldata.get_pitch());
   if (sdl_surface) {
     SDL_SetWindowIcon(m_window, sdl_surface);
-    SDL_FreeSurface(sdl_surface);
+    SDL_DestroySurface(sdl_surface);
   }
 }
 
@@ -224,7 +210,7 @@ OpenGLWindow::set_mode(Mode mode)
   switch (m_mode)
   {
     case Mode::FullscreenDesktop:
-      SDL_SetWindowFullscreen(m_window, SDL_WINDOW_FULLSCREEN_DESKTOP);
+      SDL_SetWindowFullscreen(m_window, SDL_WINDOW_FULLSCREEN);
       break;
 
     case Mode::Fullscreen:
@@ -246,7 +232,7 @@ OpenGLWindow::get_mode() const
 void
 OpenGLWindow::set_vsync(bool vsync)
 {
-  if (SDL_GL_SetSwapInterval(vsync ? 1 : 0) != 0) {
+  if (!SDL_GL_SetSwapInterval(vsync ? 1 : 0)) {
     log_debug("OpenGLWindow: couldn't set swap interval: {}", SDL_GetError());
   }
 }
@@ -290,9 +276,9 @@ OpenGLWindow::get_id() const
 void
 OpenGLWindow::handle_event(SDL_WindowEvent const& window)
 {
-  switch (window.event)
+  switch (window.type)
   {
-    case SDL_WINDOWEVENT_SIZE_CHANGED:
+    case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
       m_size = geom::isize(window.data1, window.data2);
       sig_resized(m_size);
       break;

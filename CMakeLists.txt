@@ -405,8 +405,8 @@ else()
 endif()
 
 # Application shell (SDL2 window + ImGui chrome). Always built.
-pkg_search_module(SDL2 REQUIRED sdl2 IMPORTED_TARGET)
-pkg_search_module(SDL2_IMAGE REQUIRED SDL2_image IMPORTED_TARGET)
+find_package(SDL3 CONFIG REQUIRED)
+find_package(SDL3_image CONFIG REQUIRED)
 
 file(GLOB LIBGALAPIX_APP_SOURCES src/app/*.cpp)
 list(APPEND LIBGALAPIX_APP_SOURCES ${GALAPIX_SPNAV_SOURCES})
@@ -416,7 +416,7 @@ set(IMGUI_SOURCES
   external/imgui/imgui_draw.cpp
   external/imgui/imgui_tables.cpp
   external/imgui/imgui_widgets.cpp
-  external/imgui/backends/imgui_impl_sdl2.cpp
+  external/imgui/backends/imgui_impl_sdl3.cpp
   external/imgui/backends/imgui_impl_opengl3.cpp)
 list(APPEND LIBGALAPIX_APP_SOURCES ${IMGUI_SOURCES})
 add_library(libgalapix_app STATIC ${LIBGALAPIX_APP_SOURCES})
@@ -432,8 +432,8 @@ target_include_directories(libgalapix_app PUBLIC
 target_link_libraries(libgalapix_app PUBLIC
   libgalapix
   xdgcpp::xdgcpp
-  PkgConfig::SDL2
-  PkgConfig::SDL2_IMAGE)
+  SDL3::SDL3
+  SDL3_image::SDL3_image)
 
 add_executable(galapix src/main/main.cpp)
 add_dependencies(galapix galapix_icons)

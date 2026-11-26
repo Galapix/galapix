@@ -9,7 +9,7 @@
 #include <string>
 
 #include <wstsystem/signal.hpp>
-#include <SDL.h>
+#include <SDL3/SDL.h>
 
 #include <geom/size.hpp>
 #include <surf/software_surface.hpp>

@@ -17,7 +17,7 @@
 #ifndef HEADER_GALAPIX_APP_VIEWER_HPP
 #define HEADER_GALAPIX_APP_VIEWER_HPP
 
-#include <SDL.h>
+#include <SDL3/SDL.h>
 #include <memory>
 
 #include "app/imgui_overlay.hpp"
@@ -58,10 +58,10 @@ private:
   void toggle_tile_requests();
   void update_gamecontrollers(float delta);
 
-  void add_gamecontroller(int joy_id);
-  void remove_gamecontroller(int joy_id);
+  void add_gamecontroller(SDL_JoystickID joy_id);
+  void remove_gamecontroller(SDL_JoystickID joy_id);
 
-  float get_axis(SDL_GameController* gamecontroller, SDL_GameControllerAxis axis) const;
+  float get_axis(SDL_Gamepad* gamecontroller, SDL_GamepadAxis axis) const;
 
 private:
   std::unique_ptr<wstsystem::System> m_system;
@@ -76,7 +76,7 @@ private:
   ImguiOverlay m_imgui;
   KeyBindings m_key_bindings;
 
-  std::vector<SDL_GameController*> m_gamecontrollers;
+  std::vector<SDL_Gamepad*> m_gamecontrollers;
 
 private:
   AppViewer (AppViewer const&);

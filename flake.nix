@@ -83,8 +83,8 @@
               libsigcxx_3_0
               mesa
 
-              SDL2
-              SDL2_image
+              sdl3
+              sdl3-image
               freetype # wstdisplay fonts
               curl
               imagemagick
