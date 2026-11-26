@@ -9,7 +9,6 @@
 #include <wstdisplay/renderer.hpp>
 #include <wstsystem/system.hpp>
 
-#include "galapix/mandelbrot_tile_provider.hpp"
 #include "galapix/system.hpp"
 #include "galapix/viewer.hpp"
 #include "galapix/workspace.hpp"
@@ -33,16 +32,12 @@ void run_viewer()
     .resizable = true,
     .api = wstdisplay::OpenGLWindow::Api::GLES2,
   });
-  galapix::JobManager jobs(2);
   galapix::Workspace workspace;
-  workspace.add_image(galapix::URL::from_string("builtin://mandelbrot"),
-                      std::make_shared<galapix::MandelbrotTileProvider>(jobs));
   BuiltinSystem system;
   galapix::Viewer viewer(system, &workspace);
+  viewer.open_builtin_mandelbrot();
   wstdisplay::Canvas canvas;
-  viewer.reshape(window->get_size());
-  viewer.layout_tight();
-  viewer.zoom_to_selection();
+  bool fitted = false;
 
   bool foreground = true;
   auto handle_event = [&](SDL_Event const& event) {
@@ -105,6 +100,16 @@ void run_viewer()
     ticks = now;
     auto const size = window->get_drawable_size();
     if (foreground && size.width() > 0 && size.height() > 0) {
+      if (!fitted) {
+        auto const logical_size = window->get_size();
+        if (logical_size.width() <= 0 || logical_size.height() <= 0) {
+          continue;
+        }
+        viewer.reshape(logical_size);
+        viewer.layout_tight();
+        viewer.zoom_to_selection();
+        fitted = true;
+      }
       viewer.update(delta);
       auto& renderer = window->get_renderer();
       renderer.begin_frame(size);

@@ -130,6 +130,7 @@ public:
   void layout_random();
   void layout_solve_overlaps();
   void layout_tight();
+  void open_builtin_mandelbrot();
   void layout_spiral();
   void layout_vertical();
 

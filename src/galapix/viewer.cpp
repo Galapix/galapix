@@ -52,6 +52,7 @@
 #include "galapix/size_probe_session.hpp"
 #include "util/url.hpp"
 #include "galapix/image_tiles.hpp"
+#include "galapix/mandelbrot_tile_provider.hpp"
 #include "galapix/tile_lod.hpp"
 #include "galapix/workspace.hpp"
 #include "math/rect.hpp"
@@ -135,6 +136,13 @@ Viewer::~Viewer()
   if (current_ == this) {
     current_ = nullptr;
   }
+}
+
+void
+Viewer::open_builtin_mandelbrot()
+{
+  m_workspace->add_image(URL::from_string("builtin://mandelbrot"),
+                         std::make_shared<MandelbrotTileProvider>(m_job_manager));
 }
 
 void
