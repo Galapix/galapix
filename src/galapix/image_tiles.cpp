@@ -9,6 +9,7 @@
 #include "galapix/image_tiles.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cstring>
 #include <functional>
 #include <optional>
@@ -48,7 +49,21 @@ namespace {
 constexpr auto kLqipRetry = std::chrono::milliseconds(500);
 #endif
 
+#ifdef __ANDROID__
+constexpr int kOverviewSize = 32;
+#endif
+
 surf::Color const kPlaceholderColor = surf::Color::from_rgb888(155, 0, 155);
+
+TextureSurfacePtr
+texture_from_surface(wstdisplay::Device& device, surf::SoftwareSurface const& image)
+{
+  // Exact size, clamped: linear filtering never samples outside the cell.
+  wstdisplay::Unique<wstdisplay::Texture> texture =
+    device.create_texture(image, {.filter = wstdisplay::TextureFilter::Linear});
+  wstdisplay::Surface const surface(texture, image.get_size());
+  return std::make_shared<TextureSurface const>(std::move(texture), surface);
+}
 
 TextureSurfacePtr
 texture_from_rgba(wstdisplay::Device& device, int width, int height, std::uint8_t const* rgba)
@@ -60,12 +75,45 @@ texture_from_rgba(wstdisplay::Device& device, int width, int height, std::uint8_
     std::memcpy(image.get_row_data(y), rgba + row_bytes * static_cast<size_t>(y), row_bytes);
   }
 
-  // Exact size, clamped: linear filtering never samples outside the cell.
-  wstdisplay::Unique<wstdisplay::Texture> texture =
-    device.create_texture(image, {.filter = wstdisplay::TextureFilter::Linear});
-  wstdisplay::Surface const surface(texture, image.get_size());
-  return std::make_shared<TextureSurface const>(std::move(texture), surface);
+  return texture_from_surface(device, image);
 }
+
+#ifdef __ANDROID__
+TextureSurfacePtr
+texture_from_overview(wstdisplay::Device& device, lod::TileBitmap const& bitmap)
+{
+  int const longest = std::max(bitmap.width, bitmap.height);
+  if (longest <= kOverviewSize) {
+    return texture_from_rgba(device, bitmap.width, bitmap.height, bitmap.bytes.data());
+  }
+  int const width = std::max(1, bitmap.width * kOverviewSize / longest);
+  int const height = std::max(1, bitmap.height * kOverviewSize / longest);
+  auto image = surf::SoftwareSurface::create(surf::PixelFormat::RGBA8, geom::isize(width, height));
+  for (int y = 0; y < height; ++y) {
+    auto* row = static_cast<std::uint8_t*>(image.get_row_data(y));
+    int const top = y * bitmap.height / height;
+    int const bottom = (y + 1) * bitmap.height / height;
+    for (int x = 0; x < width; ++x) {
+      int const left = x * bitmap.width / width;
+      int const right = (x + 1) * bitmap.width / width;
+      std::array<unsigned, 4> sum{};
+      for (int src_y = top; src_y < bottom; ++src_y) {
+        auto const* src = bitmap.bytes.data() + (src_y * bitmap.width + left) * 4;
+        for (int src_x = left; src_x < right; ++src_x, src += 4) {
+          for (std::size_t channel = 0; channel < sum.size(); ++channel) {
+            sum[channel] += src[channel];
+          }
+        }
+      }
+      unsigned const samples = static_cast<unsigned>((bottom - top) * (right - left));
+      for (std::size_t channel = 0; channel < sum.size(); ++channel) {
+        row[x * 4 + channel] = static_cast<std::uint8_t>(sum[channel] / samples);
+      }
+    }
+  }
+  return texture_from_surface(device, image);
+}
+#endif
 
 Rectf
 to_world(lod::RectF const& content, Rectf const& image_rect, float image_scale)
@@ -197,16 +245,32 @@ ImageTiles::update(wstdisplay::Device& device, Rectf const& image_rect, float im
   };
   viewport.device_per_content = static_cast<double>(zoom * image_scale);
 
-  m_session->set_passive(!s_requests_enabled);
-  m_session->set_viewport(viewport);
   m_visible = true;
-
 #ifdef HAVE_THUMTOO
   poll_lqip(device);
 #endif
+#ifdef __ANDROID__
+  bool const small = std::max(image_rect.width(), image_rect.height()) * zoom <= kOverviewSize;
+  if (small && !m_lqip.texture && s_frame_upload_budget > 0) {
+    // The coarsest cell covers the image. Keep only a compact texture once
+    // it arrives, so thousands of on-screen thumbnails don't pin full tiles.
+    auto const* cell = m_loader->find({m_session->max_scale(), 0, 0});
+    if (cell && cell->ready() && cell->bitmap.codec == "rgba8") {
+      set_lqip(texture_from_overview(device, cell->bitmap));
+    }
+  }
+  m_show_overview = small && static_cast<bool>(m_lqip.texture);
+#endif
+
   if (m_lqip.texture) {
     m_lqip.last_frame = s_frame;
   }
+  m_session->set_passive(!s_requests_enabled || m_show_overview);
+  if (m_show_overview) {
+    m_plan = {};
+    return;
+  }
+  m_session->set_viewport(viewport);
   m_plan = m_session->draw_plan();
   upload_textures(device);
 }
@@ -216,6 +280,7 @@ ImageTiles::hide()
 {
   if (m_visible) {
     m_visible = false;
+    m_show_overview = false;
     m_session->clear_demand();
     m_plan = {};
   }
@@ -259,23 +324,36 @@ ImageTiles::upload_textures(wstdisplay::Device& device)
                                      cell->bitmap.bytes.data());
     m_texture_bytes += texture->rgba_bytes();
     m_textures.emplace(cmd.src_key, CachedTexture{std::move(texture), s_frame});
-    s_frame_upload_budget -= 1;
-    s_frame_uploads += 1;
+    record_upload();
   }
+}
 
-  if (s_frame_upload_budget <= 0) {
-    // Keep frames coming until the backlog is uploaded.
+void
+ImageTiles::record_upload()
+{
+  ++s_frame_uploads;
+  if (--s_frame_upload_budget == 0) {
+    // Keep frames coming until the upload backlog is gone.
     if (Viewer* viewer = Viewer::current()) {
       viewer->redraw();
     }
   }
 }
 
+void
+ImageTiles::set_lqip(TextureSurfacePtr texture)
+{
+  m_lqip = {std::move(texture), s_frame};
+  m_texture_bytes += m_lqip.texture->rgba_bytes();
+  m_session->set_has_lqip(true);
+  record_upload();
+}
+
 #ifdef HAVE_THUMTOO
 void
 ImageTiles::poll_lqip(wstdisplay::Device& device)
 {
-  if (m_lqip.texture) {
+  if (m_lqip.texture || s_frame_upload_budget <= 0) {
     return;
   }
 
@@ -303,9 +381,7 @@ ImageTiles::poll_lqip(wstdisplay::Device& device)
     return;
   }
 
-  m_lqip = {texture_from_rgba(device, img->width, img->height, img->rgba.data()), s_frame};
-  m_texture_bytes += m_lqip.texture->rgba_bytes();
-  m_session->set_has_lqip(true);
+  set_lqip(texture_from_rgba(device, img->width, img->height, img->rgba.data()));
 }
 
 #endif
@@ -324,6 +400,11 @@ ImageTiles::draw(wstdisplay::Canvas& canvas, Rectf const& image_rect, float imag
   int const content_w = m_session->content_w();
   int const content_h = m_session->content_h();
   if (content_w <= 0 || content_h <= 0) {
+    return;
+  }
+
+  if (m_show_overview && m_lqip.texture) {
+    canvas.draw(m_lqip.texture->get(), image_rect);
     return;
   }
 
@@ -519,7 +600,7 @@ ImageTiles::stats() const
       stats.pending_uploads += 1;
     }
   }
-  stats.phase = m_session->phase();
+  stats.phase = m_show_overview ? lod::TileSession::Phase::Complete : m_session->phase();
   return stats;
 }
 

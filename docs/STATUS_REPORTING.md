@@ -41,7 +41,9 @@ v1.91.6). Toggle the whole chrome with **Tab** or **F1**.
   storage, including low-resolution placeholders. The workspace budgets are
   48 MiB CPU and 32 MiB GPU on Android, and 256 MiB each on desktop. The
   oldest unused entries are evicted above each budget. Tiles still demanded
-  or used for drawing can temporarily take the caches over budget.
+  or used for drawing can temporarily take the caches over budget. On Android,
+  images displayed at 32 pixels or less use a compact overview texture when
+  available, so fitting a large gallery does not pin a full tile per image.
 * **Help / Shortcuts** panel (toolbar button, hidden by default): categorized
   keyboard reference. **Click a key row** to run the matching Viewer action
   (tools, layouts, selection, cache, debug print). Chrome-only keys (Tab/F1,

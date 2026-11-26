@@ -101,6 +101,8 @@ public:
 
 private:
   void upload_textures(wstdisplay::Device& device);
+  static void record_upload();
+  void set_lqip(TextureSurfacePtr texture);
   void poll_lqip(wstdisplay::Device& device);
   TextureSurfacePtr texture_for(thumtoo::lod::TileKey const& key) const;
 
@@ -119,6 +121,7 @@ private:
   std::size_t m_texture_bytes = 0;
   std::chrono::steady_clock::time_point m_next_lqip_try;
   bool m_visible;
+  bool m_show_overview = false;
 
   static bool s_tile_debug;
   static bool s_requests_enabled;
