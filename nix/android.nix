@@ -58,7 +58,7 @@ let
       javac -encoding UTF-8 --release 8 -classpath "$android_jar" -d classes @java-sources
       find classes -name '*.class' > class-files
       "$build_tools/d8" --lib "$android_jar" --min-api 21 --output apk @class-files
-      "$build_tools/aapt" package -f -M mk/android/AndroidManifest.xml -A assets -I "$android_jar" \
+      "$build_tools/aapt" package -f -M mk/android/AndroidManifest.xml -S mk/android/res -A assets -I "$android_jar" \
         --version-code ${toString versionCode} --version-name "${version}" -F apk/unsigned.apk
       (cd apk && zip -q -r unsigned.apk classes.dex lib)
       "$build_tools/zipalign" -f 4 apk/unsigned.apk apk/aligned.apk

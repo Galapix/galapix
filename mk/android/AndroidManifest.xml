@@ -5,7 +5,7 @@
     package="io.github.grumbel.galapix">
     <uses-sdk android:minSdkVersion="21" android:targetSdkVersion="33" />
     <uses-feature android:glEsVersion="0x00020000" android:required="true" />
-    <application android:label="Galapix" android:allowBackup="false">
+    <application android:label="Galapix" android:icon="@mipmap/galapix" android:allowBackup="false">
         <activity android:name="org.libsdl.app.SDLActivity"
             android:theme="@android:style/Theme.NoTitleBar.Fullscreen"
             android:configChanges="orientation|keyboardHidden|keyboard|navigation|screenSize|screenLayout|uiMode"
