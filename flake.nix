@@ -37,6 +37,15 @@
             "${versionBase}.${toString (self.revCount or 0)}+g${gitRev}"
           else
             versionBase;
+        android = import ./nix/android.nix {
+          pkgs = import nixpkgs {
+            inherit system;
+            config.allowUnfree = true;
+            config.android_sdk.accept_license = true;
+          };
+          inherit version;
+          versionCode = self.revCount or 1;
+        };
       in rec {
         packages = rec {
           default = galapix;
@@ -80,14 +89,12 @@
               gtest
               libjpeg
               libpng
-              libsigcxx_3_0
               mesa
 
               sdl3
               sdl3-image
               freetype # wstdisplay fonts
               curl
-              imagemagick
               # GLES2 path (USE_OPENGLES2=ON): libGL (glvnd) provides libGLESv2.
               # Desktop OpenGL / GLU are optional via CMake USE_OPENGLES2=OFF.
               libGL
@@ -101,6 +108,8 @@
             # (sqlite, vips, jxl, archive, poppler, pinned mupdf, djvu, …).
             ++ thumtooBuildInputs;
           };
+        } // pkgs.lib.optionalAttrs (system == "x86_64-linux") {
+          galapix-android = android.apk;
         };
 
         apps = rec {
@@ -111,6 +120,8 @@
             exePath = "/bin/galapix";
           };
 
+        } // pkgs.lib.optionalAttrs (system == "x86_64-linux") {
+          install-android-galapix = android.installer;
         };
 
         # Out-of-tree debug workflow (see biltoo-style helpers).

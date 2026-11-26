@@ -8,9 +8,8 @@ interactivity. Multi-resolution tiles are requested on demand and
 cached; the preferred durable backend is
 [thumtoo](https://github.com/Grumbel/thumtoo).
 
-Supported inputs include ordinary image files, many formats via
-ImageMagick / surfcpp, archive members (through thumtoo), and URLs
-where the build enables network backends.
+The desktop viewer opens image files, archive members, and other media
+through thumtoo, with support for remote caches and Zoomify URLs.
 
 
 Features
@@ -18,8 +17,7 @@ Features
 
 * Large image collections with continuous pan/zoom
 * Extremely large images (multi-resolution tile pyramid)
-* Wide format coverage (JPEG, PNG, and formats via ImageMagick /
-  optional tools)
+* Wide format coverage through thumtoo
 * Archive-backed images when thumtoo is enabled
 * Background tile loading; the UI stays responsive
 * Layout tools (regular, tight, spiral, random) and overlap solving
@@ -45,12 +43,10 @@ Dependencies
 | Dependency | Role |
 |------------|------|
 | **CMake** ≥ 3.x, **C++20** compiler | Build |
-| **SDL2** | Window, input, events |
+| **SDL3** | Window, input, events |
 | **OpenGL** (libGL / Mesa) | Rendering via wstdisplay |
 | **GLM** | Math |
 | **libjpeg**, **libpng** | Common image codecs |
-| **ImageMagick** (Magick++) | Additional formats |
-| **libsigc++-2** | Signals |
 | **curl** | Optional network URLs (thumtoo / backends) |
 
 ### Bundled libraries
@@ -237,3 +233,16 @@ License
 
 GNU General Public License v3 (or later). See the source headers and
 project license files for details.
+
+### Android Mandelbrot viewer
+
+On an x86-64 Linux host, build the Android 5.0 (API 21) APK with
+`nix build .#galapix-android`. The flake supplies the Android toolchain and
+packages GLES2 builds for ARMv7, ARM64, and x86-64. Install the resulting
+`result/galapix.apk` with `nix run .#install-android-galapix` when a device is
+connected. Each fresh APK build generates a debug signing key, so installing
+a differently signed build requires removing the previous debug app first.
+
+Galapix opens its builtin Mandelbrot image from the launcher. Drag with one
+finger to pan and pinch with two fingers to zoom. The Android build includes
+the procedural tile engine and has no file picker or media cache.
