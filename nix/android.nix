@@ -62,9 +62,8 @@ let
         --version-code ${toString versionCode} --version-name "${version}" -F apk/unsigned.apk
       (cd apk && zip -q -r unsigned.apk classes.dex lib)
       "$build_tools/zipalign" -f 4 apk/unsigned.apk apk/aligned.apk
-      keytool -genkeypair -keystore debug.keystore -storepass android -keypass android \
-        -alias androiddebugkey -dname CN=Galapix -keyalg RSA -validity 10000
-      "$build_tools/apksigner" sign --ks debug.keystore --ks-pass pass:android \
+      "$build_tools/apksigner" sign --ks mk/android/keystore/debug.keystore \
+        --ks-key-alias androiddebugkey --ks-pass pass:android --key-pass pass:android \
         --out apk/galapix.apk apk/aligned.apk
       "$build_tools/apksigner" verify --min-sdk-version 21 apk/galapix.apk
       runHook postBuild

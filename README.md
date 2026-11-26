@@ -240,8 +240,11 @@ On an x86-64 Linux host, build the Android 5.0 (API 21) APK with
 `nix build .#galapix-android`. The flake supplies the Android toolchain and
 packages GLES2 builds for ARMv7, ARM64, and x86-64. Install the resulting
 `result/galapix.apk` with `nix run .#install-android-galapix` when a device is
-connected. Each fresh APK build generates a debug signing key, so installing
-a differently signed build requires removing the previous debug app first.
+connected. The APK uses the package ID `org.grumbel.galapix` and the shared
+debug signing key in `mk/android/keystore/debug.keystore`, so successive
+builds can update each other. This public key material is for debug builds
+only. Older builds with the package ID `io.github.grumbel.galapix` remain
+installed as a separate app.
 
 Galapix opens its builtin Mandelbrot image from the launcher. Drag with one
 finger to pan and pinch with two fingers to zoom. The full toolbar offers

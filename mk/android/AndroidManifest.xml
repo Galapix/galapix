@@ -2,7 +2,7 @@
 <!-- SPDX-FileCopyrightText: 2026 Ingo Ruhnke <grumbel@gmail.com> -->
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="io.github.grumbel.galapix">
+    package="org.grumbel.galapix">
     <uses-sdk android:minSdkVersion="21" android:targetSdkVersion="33" />
     <uses-feature android:glEsVersion="0x00020000" android:required="true" />
     <application android:label="Galapix" android:icon="@mipmap/galapix" android:allowBackup="false">
