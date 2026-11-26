@@ -27,7 +27,7 @@ namespace galapix {
 
 AppSystem::AppSystem()
 {
-  if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_JOYSTICK | SDL_INIT_GAMEPAD) == false)
+  if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_JOYSTICK | SDL_INIT_GAMEPAD))
   {
     std::ostringstream os;
     os << "unable to initialize SDL: " << SDL_GetError();

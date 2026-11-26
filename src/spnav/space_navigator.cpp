@@ -21,7 +21,7 @@
 #include <iostream>
 #include <unistd.h>
 
-#include <SDL.h>
+#include <SDL3/SDL.h>
 #include <spnav.h>
 
 #include <logmich/log.hpp>
@@ -72,12 +72,14 @@ SpaceNavigator::run()
           {
             SDL_Event event;
 
-            event.type = SDL_USEREVENT;
+            event.type = SDL_EVENT_USER;
             event.user.code  = 0;
             event.user.data1 = new spnav_event(spnav_ev);
             event.user.data2 = nullptr;
 
-            while (SDL_PushEvent(&event) != 1) {}
+            if (!SDL_PushEvent(&event)) {
+              delete static_cast<spnav_event*>(event.user.data1);
+            }
           }
         }
       }
@@ -89,12 +91,12 @@ SpaceNavigator::run()
     while(spnav_wait_event(spnav_ev = new spnav_event))
     {
       SDL_Event event;
-      event.type = SDL_USEREVENT;
+      event.type = SDL_EVENT_USER;
       event.user.code  = 0;
       event.user.data1 = spnav_ev;
       event.user.data2 = 0;
 
-      while (SDL_PushEvent(&event) != 1) {}
+      while (!SDL_PushEvent(&event)) {}
     }
 #endif
 

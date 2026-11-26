@@ -199,7 +199,7 @@ geom::isize
 OpenGLWindow::get_drawable_size() const
 {
   int w, h;
-  SDL_GL_GetDrawableSize(m_window, &w, &h);
+  SDL_GetWindowSizeInPixels(m_window, &w, &h);
   return geom::isize(w, h);
 }
 
@@ -237,12 +237,6 @@ OpenGLWindow::set_vsync(bool vsync)
   }
 }
 
-void
-OpenGLWindow::set_gamma(float r, float g, float b)
-{
-  SDL_SetWindowBrightness(m_window, (r + g + b) / 3.0f);
-}
-
 Device&
 OpenGLWindow::get_device() const
 {
@@ -278,7 +272,7 @@ OpenGLWindow::handle_event(SDL_WindowEvent const& window)
 {
   switch (window.type)
   {
-    case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
+    case SDL_EVENT_WINDOW_RESIZED:
       m_size = geom::isize(window.data1, window.data2);
       sig_resized(m_size);
       break;

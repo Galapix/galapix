@@ -65,7 +65,6 @@ public:
   Mode get_mode() const;
 
   void set_vsync(bool vsync);
-  void set_gamma(float r, float g, float b);
 
   Device& get_device() const;
   Renderer& get_renderer() const;

@@ -85,6 +85,7 @@ public:
       Positions are in screen coordinates, like the mouse. */
   void on_finger_down(std::int64_t id, Vector2f const& pos);
   void on_finger_motion(std::int64_t id, Vector2f const& pos);
+  void cancel_touch() { m_touch.cancel(); }
   void on_finger_up(std::int64_t id);
   bool touch_active() const { return m_touch.active(); }
 

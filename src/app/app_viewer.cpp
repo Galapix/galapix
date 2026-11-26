@@ -296,23 +296,25 @@ AppViewer::process_event(SDL_Event const& event)
         char const* dropped = event.drop.data;
         if (dropped) {
           std::vector<std::string> paths{std::string(dropped)};
-            m_viewer.open_paths(paths);
+          m_viewer.open_paths(paths);
         }
       }
       break;
 
+    case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
     case SDL_EVENT_QUIT:
 
       std::cout << "Viewer: SDL_EVENT_QUIT received" << std::endl;
       m_quit = true;
       break;
 
-      //case SDL_VIDEOEXPOSE:
-      //break;
-
     case SDL_EVENT_WINDOW_RESIZED:
       // Forwards RESIZED → sig_resized (Viewer::reshape).
       m_window->handle_event(event.window);
+      break;
+
+    case SDL_EVENT_WINDOW_FOCUS_LOST:
+      m_viewer.cancel_touch();
       break;
 
     case SDL_EVENT_FINGER_DOWN:
@@ -323,14 +325,14 @@ AppViewer::process_event(SDL_Event const& event)
       break;
 
     case SDL_EVENT_MOUSE_MOTION:
-      m_viewer.on_mouse_motion(Vector2i(event.motion.x,    event.motion.y),
-                               Vector2i(event.motion.xrel, event.motion.yrel));
+      m_viewer.on_mouse_motion(Vector2i(static_cast<int>(event.motion.x),    static_cast<int>(event.motion.y)),
+                               Vector2i(static_cast<int>(event.motion.xrel), static_cast<int>(event.motion.yrel)));
       break;
 
       // FIXME: When the mouse is set to left-hand mode, SDL reverses
       // the mouse buttons when a grab is active!
     case SDL_EVENT_MOUSE_BUTTON_DOWN:
-      m_viewer.on_mouse_button_down(Vector2i(event.button.x, event.button.y),
+      m_viewer.on_mouse_button_down(Vector2i(static_cast<int>(event.button.x), static_cast<int>(event.button.y)),
                                     static_cast<MouseButton>(event.button.button));
       break;
 
@@ -338,7 +340,7 @@ AppViewer::process_event(SDL_Event const& event)
       switch(event.button.button)
       {
         default:
-          m_viewer.on_mouse_button_up(Vector2i(event.button.x, event.button.y),
+          m_viewer.on_mouse_button_up(Vector2i(static_cast<int>(event.button.x), static_cast<int>(event.button.y)),
                                       static_cast<MouseButton>(event.button.button));
           break;
       }
@@ -350,7 +352,7 @@ AppViewer::process_event(SDL_Event const& event)
         float const my = event.wheel.mouse_y;
         float const wheel = event.wheel.direction == SDL_MOUSEWHEEL_FLIPPED ?
           -event.wheel.y : event.wheel.y;
-        m_viewer.get_state().zoom(std::pow(1.1f, -wheel), Vector2f(mx, my));
+        m_viewer.get_state().zoom(std::pow(1.1f, -wheel), Vector2i(static_cast<int>(mx), static_cast<int>(my)));
       }
       break;
 
@@ -380,13 +382,13 @@ AppViewer::process_finger_event(Uint32 type, SDL_TouchFingerEvent const& finger)
 {
   // Touchpads (indirect devices) report positions relative to the pad,
   // not the window; they keep driving the mouse pointer.
-  if (SDL_GetTouchDeviceType(finger.touchId) != SDL_TOUCH_DEVICE_DIRECT) {
+  if (SDL_GetTouchDeviceType(finger.touchID) != SDL_TOUCH_DEVICE_DIRECT) {
     return;
   }
 
   // Finger ids are only unique per touch device, a gesture across two
   // touchscreens at once is not supported.
-  std::int64_t const id = finger.fingerId;
+  std::int64_t const id = finger.fingerID;
 
   geom::isize const size = m_window->get_size();
   Vector2f const pos(finger.x * static_cast<float>(size.width()),
@@ -589,7 +591,9 @@ AppViewer::remove_gamecontroller(SDL_JoystickID joy_id)
                                           SDL_Joystick* joy = SDL_GetGamepadJoystick(gamecontroller);
                                           return (joy_id == SDL_GetJoystickID(joy));
                                         });
-  assert(gamecontroller_it != m_gamecontrollers.end());
+  if (gamecontroller_it == m_gamecontrollers.end()) {
+    return;
+  }
   SDL_CloseGamepad(*gamecontroller_it);
   m_gamecontrollers.erase(gamecontroller_it);
 }
