@@ -16,6 +16,14 @@
 #include <deque>
 #include <string>
 
+#ifdef HAVE_THUMTOO
+#include <future>
+#include <memory>
+#include <vector>
+
+namespace thumtoo { class Client; }
+#endif
+
 #include "app/key_bindings.hpp"
 
 namespace galapix {
@@ -104,6 +112,22 @@ private:
   void draw_status_panel(Viewer& viewer);
   void draw_help_panel(Viewer& viewer);
   void draw_toasts();
+
+#ifdef HAVE_THUMTOO
+  struct ServerCatalog
+  {
+    std::shared_ptr<thumtoo::Client> client;
+    std::vector<std::string> uris;
+  };
+
+  void draw_server_panel();
+  void poll_server_connection(Viewer& viewer);
+
+  bool m_server_visible = false;
+  std::array<char, 4096> m_server_url{};
+  std::string m_server_status;
+  std::future<ServerCatalog> m_server_connection;
+#endif
 
   struct Toast
   {

@@ -74,7 +74,11 @@ historical SQLite tile path.
 
 ### Remote cache (thumtoo-serve)
 
-Browse another machine's thumtoo cache read-only:
+Use **Server** in the Galapix toolbar, paste the URL printed by
+`thumtoo-serve` (including its token), and select **Connect**. Galapix adds
+viewable images from the first 50,000 cache entries to the current workspace.
+
+To browse another machine's thumtoo cache read-only from the command line:
 
 ```bash
 # on the machine with the cache (prints the URL incl. ?token=)

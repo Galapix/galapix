@@ -11,6 +11,7 @@
 #include "thumtoo/thumtoo_callback_queue.hpp"
 
 #include <algorithm>
+#include <cstdint>
 #include <optional>
 #include <logmich/log.hpp>
 
@@ -156,6 +157,13 @@ ThumtooTileProvider::ThumtooTileProvider(
   m_max_scale(max_scale),
   m_min_scale(min_scale)
 {
+}
+
+std::string
+ThumtooTileProvider::get_loader_key() const
+{
+  // Different caches can serve different pixels for the same location URI.
+  return std::to_string(reinterpret_cast<std::uintptr_t>(m_client.get())) + ':' + m_uri;
 }
 
 std::shared_ptr<thumtoo::lod::TileBackend>

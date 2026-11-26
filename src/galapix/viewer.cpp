@@ -911,6 +911,33 @@ Viewer::reshape(Size const& size)
 
 
 #ifdef HAVE_THUMTOO
+std::size_t
+Viewer::open_server_images(std::shared_ptr<thumtoo::Client> const& client,
+                           std::vector<std::string> const& uris)
+{
+  std::size_t added = 0;
+  for (auto const& uri : uris) {
+    auto const url = url_from_thumtoo_uri(uri);
+    auto const size = client->get_size(uri);
+    if (!url || !size) {
+      continue;
+    }
+
+    if (auto provider = ThumtooTileProvider::create_from_size(
+          client, uri, size->width, size->height)) {
+      m_workspace->add_image(*url, std::move(provider));
+      ++added;
+    }
+  }
+
+  if (added > 0) {
+    layout_tight();
+    zoom_to_selection();
+    redraw();
+  }
+  return added;
+}
+
 void
 Viewer::open_paths(std::vector<std::string> const& paths)
 {

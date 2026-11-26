@@ -146,6 +146,11 @@ public:
       Expands archives and PDFs the same way as the command line. */
   void open_paths(std::vector<std::string> const& paths);
 
+#ifdef HAVE_THUMTOO
+  std::size_t open_server_images(std::shared_ptr<thumtoo::Client> const& client,
+                                 std::vector<std::string> const& uris);
+#endif
+
   /** Apply batches produced by open_paths worker (GUI thread only). */
   void process_pending_opens();
 

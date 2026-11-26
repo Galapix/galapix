@@ -48,7 +48,7 @@ public:
   std::shared_ptr<thumtoo::lod::TileBackend> create_backend() override;
 
   /** Images of the same URI share one tile loader. */
-  std::string get_loader_key() const override { return m_uri; }
+  std::string get_loader_key() const override;
 
   int get_max_scale() const override { return m_max_scale; }
   int get_min_scale() const override { return m_min_scale; }

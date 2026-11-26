@@ -41,6 +41,13 @@
 #include <imgui_impl_sdl3.h>
 #include <logmich/log.hpp>
 
+#ifdef HAVE_THUMTOO
+#include <thumtoo/client.hpp>
+#include <thumtoo/remote.hpp>
+
+#include "thumtoo/thumtoo_callback_queue.hpp"
+#endif
+
 #include "galapix/viewer.hpp"
 #include "galapix/image_tiles.hpp"
 #include "util/status_notify.hpp"
@@ -73,7 +80,12 @@ float toolbar_width(int columns)
 {
   ImGuiStyle const& style = ImGui::GetStyle();
   float const button = toolbar_button_size + 2.0f * style.FramePadding.x;
-  return std::max(48.0f, 2.0f * style.WindowPadding.x +
+  float min_width = 48.0f;
+#ifdef HAVE_THUMTOO
+  min_width = ImGui::CalcTextSize("Server").x +
+    2.0f * (style.FramePadding.x + style.WindowPadding.x);
+#endif
+  return std::max(min_width, 2.0f * style.WindowPadding.x +
     static_cast<float>(columns) * button +
     static_cast<float>(columns - 1) * style.ItemSpacing.x);
 }
@@ -568,12 +580,102 @@ ImguiOverlay::draw_toasts()
   }
 }
 
+#ifdef HAVE_THUMTOO
+namespace {
+constexpr int server_catalog_limit = 50'000;
+}
+
+void
+ImguiOverlay::draw_server_panel()
+{
+  ImGui::SetNextWindowPos(ImVec2(toolbar_width(1) + 12.0f, 12.0f), ImGuiCond_FirstUseEver);
+  ImGui::SetNextWindowSize(ImVec2(440.0f, 0.0f), ImGuiCond_Always);
+  if (ImGui::Begin("Thumtoo Server", &m_server_visible,
+                   ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_AlwaysAutoResize)) {
+    bool const connecting = m_server_connection.valid();
+    ImGui::BeginDisabled(connecting);
+    ImGui::TextUnformatted("Server URL");
+    ImGui::SetNextItemWidth(-1.0f);
+    bool const submitted = ImGui::InputTextWithHint(
+      "##server_url", "http://HOST:PORT/?token=...", m_server_url.data(),
+      m_server_url.size(), ImGuiInputTextFlags_EnterReturnsTrue);
+    if ((ImGui::Button("Connect") || submitted) && !connecting) {
+      std::string url(m_server_url.data());
+      if (!thumtoo::is_remote_cache_url(url)) {
+        m_server_status = "Enter an HTTP or HTTPS server URL.";
+      } else {
+        try {
+          auto executor = ThumtooCallbackQueue::instance().make_executor();
+          m_server_connection = std::async(std::launch::async,
+            [url = std::move(url), executor = std::move(executor)] {
+              ServerCatalog catalog{};
+              catalog.client = thumtoo::Client::open_remote(url, executor);
+              auto rows = catalog.client->list_locators(server_catalog_limit + 1);
+              catalog.uris.reserve(rows.size());
+              for (auto& row : rows) {
+                catalog.uris.push_back(std::move(row.uri));
+              }
+              return catalog;
+            });
+          m_server_status = "Connecting and loading images…";
+        } catch (std::exception const&) {
+          m_server_status = "Could not start the connection. Try again.";
+        }
+      }
+    }
+    ImGui::EndDisabled();
+
+    if (!m_server_status.empty()) {
+      ImGui::TextWrapped("%s", m_server_status.c_str());
+    }
+  }
+  ImGui::End();
+}
+
+void
+ImguiOverlay::poll_server_connection(Viewer& viewer)
+{
+  if (!m_server_connection.valid()) {
+    return;
+  }
+  if (m_server_connection.wait_for(std::chrono::seconds(0)) != std::future_status::ready) {
+    viewer.redraw();
+    return;
+  }
+
+  try {
+    auto catalog = m_server_connection.get();
+    m_server_url.fill('\0');
+    bool const limited = catalog.uris.size() > server_catalog_limit;
+    if (limited) {
+      catalog.uris.resize(server_catalog_limit);
+    }
+    auto const added = viewer.open_server_images(catalog.client, catalog.uris);
+    m_server_status = added > 0
+      ? "Connected. Added " + std::to_string(added) + (added == 1 ? " image." : " images.")
+      : "Connected, but no viewable images were returned.";
+    if (limited) {
+      m_server_status += " Only the first 50,000 cache entries were opened.";
+    }
+  } catch (std::exception const&) {
+    m_server_status = "Could not load images from the Thumtoo server. Check the URL, token and server availability.";
+  }
+  if (!m_visible || !m_server_visible) {
+    notify(m_server_status);
+  }
+}
+#endif
+
 void
 ImguiOverlay::draw_status(Viewer& viewer)
 {
   if (!m_initialized) {
     return;
   }
+
+#ifdef HAVE_THUMTOO
+  poll_server_connection(viewer);
+#endif
 
   // Toasts stay visible even when Tab/F1 chrome is hidden.
   draw_toasts();
@@ -591,8 +693,8 @@ ImguiOverlay::draw_status(Viewer& viewer)
   ImGuiWindowFlags const tb_flags =
     ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
     ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoScrollbar |
-    ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoCollapse |
-    ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBringToFrontOnFocus;
+    ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings |
+    ImGuiWindowFlags_NoBringToFrontOnFocus;
 
   ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0.08f, 0.08f, 0.10f, 0.92f));
   if (ImGui::Begin("##toolbar", nullptr, tb_flags)) {
@@ -635,6 +737,16 @@ ImguiOverlay::draw_status(Viewer& viewer)
 #endif
     };
 
+#ifdef HAVE_THUMTOO
+    if (ImGui::Button("Server", ImVec2(-1.0f, toolbar_button_size))) {
+      m_server_visible = !m_server_visible;
+    }
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort)) {
+      ImGui::SetTooltip("Connect to a Thumtoo server");
+    }
+    separate_groups();
+#endif
+
     tool_btn(IconId::Pan, "Pan (p)", [&] { viewer.set_pan_tool(); });
     tool_btn(IconId::ZoomRect, "Zoom rect (z)", [&] { viewer.set_zoom_tool(); });
     tool_btn(IconId::GridTool, "Grid tool (y)", [&] { viewer.set_grid_tool(); });
@@ -670,6 +782,11 @@ ImguiOverlay::draw_status(Viewer& viewer)
   ImGui::End();
   ImGui::PopStyleColor();
 
+#ifdef HAVE_THUMTOO
+  if (m_server_visible) {
+    draw_server_panel();
+  }
+#endif
   if (m_status_visible) {
     draw_status_panel(viewer);
   }
