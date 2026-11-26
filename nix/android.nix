@@ -39,6 +39,7 @@ let
           -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake" \
           -DANDROID_ABI="$abi" -DANDROID_PLATFORM=21 -DANDROID_STL=c++_shared \
           -DCMAKE_BUILD_TYPE=Release -DPROJECT_VERSION_FULL="${version}" \
+          -Dnlohmann_json_DIR="${pkgs.nlohmann_json}/share/cmake/nlohmann_json" \
           -DSDL3_DIR="$PWD/sdl-install-$abi/lib/cmake/SDL3" \
           -DGALAPIX_GLM_INCLUDE_DIR="${pkgs.glm}/include" -DSTB_INCLUDE_DIR="${pkgs.stb}/include/stb"
         cmake --build "galapix-$abi" --target galapix_builtin --parallel "$NIX_BUILD_CORES"
@@ -54,7 +55,7 @@ let
       done
 
       cp galapix-arm64-v8a/share/galapix/icons/hicolor/24x24/actions/*.png assets/icons/hicolor/24x24/actions/
-      find sdl/android-project/app/src/main/java -name '*.java' > java-sources
+      find sdl/android-project/app/src/main/java mk/android/java -name '*.java' > java-sources
       javac -encoding UTF-8 --release 8 -classpath "$android_jar" -d classes @java-sources
       find classes -name '*.class' > class-files
       "$build_tools/d8" --lib "$android_jar" --min-api 21 --output apk @class-files

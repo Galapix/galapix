@@ -24,7 +24,7 @@ class JobManager;
 
 /** thumtoo::lod::TileBackend running one Job per cell on the JobManager
     (Zoomify, Mandelbrot). Every cell gets exactly one result: the tile
-    the job delivers, Cancelled when the job was aborted, Failed when it
+    the job delivers (an empty Tile reports Unavailable), Cancelled when the job was aborted, Failed when it
     finished without a tile. Cells outside [min_scale, max_scale] are
     Unavailable. */
 class JobTileBackend final : public thumtoo::lod::TileBackend

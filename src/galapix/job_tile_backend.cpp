@@ -110,6 +110,11 @@ JobTileBackend::fetch(std::vector<lod::FetchRequest> cells, ResultFn on_result)
       if (pending->done.exchange(true)) {
         return;
       }
+      if (!tile) {
+        on_result(lod::FetchResult{pending->request.key, pending->request.ticket,
+                                   lod::FetchStatus::Unavailable, {}, {}});
+        return;
+      }
       on_result(lod::FetchResult{pending->request.key, pending->request.ticket,
                                  lod::FetchStatus::Ok,
                                  tile_bitmap_from_surface(tile.get_surface()), {}});

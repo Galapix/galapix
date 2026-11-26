@@ -16,12 +16,16 @@
 #include <deque>
 #include <string>
 
-#ifdef HAVE_THUMTOO
+#if defined(HAVE_THUMTOO) || defined(GALAPIX_ANDROID_SERVER)
 #include <future>
 #include <memory>
 #include <vector>
 
-namespace thumtoo { class Client; }
+#ifdef GALAPIX_ANDROID_SERVER
+#include <thumtoo/remote.hpp>
+#endif
+
+namespace thumtoo { class Client; class RemoteCache; }
 #endif
 
 #include "app/key_bindings.hpp"
@@ -113,11 +117,18 @@ private:
   void draw_help_panel(Viewer& viewer);
   void draw_toasts();
 
-#ifdef HAVE_THUMTOO
+#if defined(HAVE_THUMTOO) || defined(GALAPIX_ANDROID_SERVER)
+#ifdef GALAPIX_ANDROID_SERVER
+  using ServerClient = thumtoo::RemoteCache;
+  using ServerRow = thumtoo::RemoteInfo;
+#else
+  using ServerClient = thumtoo::Client;
+  using ServerRow = std::string;
+#endif
   struct ServerCatalog
   {
-    std::shared_ptr<thumtoo::Client> client;
-    std::vector<std::string> uris;
+    std::shared_ptr<ServerClient> client;
+    std::vector<ServerRow> rows;
   };
 
   void draw_server_panel();
@@ -125,6 +136,8 @@ private:
 
   bool m_server_visible = false;
   std::array<char, 4096> m_server_url{};
+  std::array<char, 4096> m_server_pattern{};
+  std::shared_ptr<ServerClient> m_server_client{};
   std::string m_server_status;
   std::future<ServerCatalog> m_server_connection;
 #endif

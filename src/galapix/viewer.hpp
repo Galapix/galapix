@@ -36,7 +36,7 @@
 #include "math/vector2i.hpp"
 #include "tools/tools.hpp"
 
-namespace thumtoo { class Client; }
+namespace thumtoo { class Client; class RemoteCache; struct RemoteInfo; }
 
 namespace galapix {
 
@@ -149,6 +149,9 @@ public:
 #ifdef HAVE_THUMTOO
   std::size_t open_server_images(std::shared_ptr<thumtoo::Client> const& client,
                                  std::vector<std::string> const& uris);
+#elif defined(GALAPIX_ANDROID_SERVER)
+  std::size_t open_server_images(std::shared_ptr<thumtoo::RemoteCache> const& server,
+                                 std::vector<thumtoo::RemoteInfo> const& rows);
 #endif
 
   /** Apply batches produced by open_paths worker (GUI thread only). */

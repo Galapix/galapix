@@ -43,9 +43,14 @@
 
 #ifdef HAVE_THUMTOO
 #include <thumtoo/client.hpp>
-#include <thumtoo/remote.hpp>
-
 #include "thumtoo/thumtoo_callback_queue.hpp"
+#elif defined(GALAPIX_ANDROID_SERVER)
+#include <thumtoo/uri.hpp>
+#include "remote_cache.hpp"
+#endif
+#if defined(HAVE_THUMTOO) || defined(GALAPIX_ANDROID_SERVER)
+#include <thumtoo/remote.hpp>
+#include "thumtoo/locator_pattern.hpp"
 #endif
 
 #include "galapix/viewer.hpp"
@@ -64,6 +69,9 @@ constexpr float toolbar_button_size = 32.0f;
 
 int toolbar_columns(int buttons)
 {
+#ifdef GALAPIX_ANDROID_SERVER
+  ++buttons;
+#endif
 #ifdef GALAPIX_BUILTIN_ONLY
   ImGuiStyle const& style = ImGui::GetStyle();
   float const stride = toolbar_button_size + 2.0f * style.FramePadding.y + style.ItemSpacing.y;
@@ -79,11 +87,14 @@ int toolbar_columns(int buttons)
 float toolbar_width(int columns)
 {
   ImGuiStyle const& style = ImGui::GetStyle();
-  float const button = toolbar_button_size + 2.0f * style.FramePadding.x;
+  float button = toolbar_button_size + 2.0f * style.FramePadding.x;
   float min_width = 48.0f;
-#ifdef HAVE_THUMTOO
+#if defined(HAVE_THUMTOO) || defined(GALAPIX_ANDROID_SERVER)
   min_width = ImGui::CalcTextSize("Server").x +
     2.0f * (style.FramePadding.x + style.WindowPadding.x);
+#endif
+#ifdef GALAPIX_ANDROID_SERVER
+  button = std::max(button, min_width - 2.0f * style.WindowPadding.x);
 #endif
   return std::max(min_width, 2.0f * style.WindowPadding.x +
     static_cast<float>(columns) * button +
@@ -128,7 +139,7 @@ executable_dir()
 } // namespace
 
 ImguiOverlay::ImguiOverlay() :
-#ifdef HAVE_THUMTOO
+#if defined(HAVE_THUMTOO) || defined(GALAPIX_ANDROID_SERVER)
   m_server_status(),
   m_server_connection(),
 #endif
@@ -585,7 +596,7 @@ ImguiOverlay::draw_toasts()
   }
 }
 
-#ifdef HAVE_THUMTOO
+#if defined(HAVE_THUMTOO) || defined(GALAPIX_ANDROID_SERVER)
 namespace {
 constexpr int server_catalog_limit = 50'000;
 }
@@ -593,34 +604,61 @@ constexpr int server_catalog_limit = 50'000;
 void
 ImguiOverlay::draw_server_panel()
 {
-  ImGui::SetNextWindowPos(ImVec2(toolbar_width(1) + 12.0f, 12.0f), ImGuiCond_FirstUseEver);
-  ImGui::SetNextWindowSize(ImVec2(440.0f, 0.0f), ImGuiCond_Always);
+  float const left = toolbar_width(toolbar_columns(static_cast<int>(IconId::Count))) + 8.0f;
+  ImGui::SetNextWindowPos(ImVec2(left, 8.0f), ImGuiCond_Always);
+  ImGui::SetNextWindowSize(ImVec2(std::clamp(ImGui::GetIO().DisplaySize.x - left - 8.0f, 1.0f, 440.0f),
+                                0.0f), ImGuiCond_Always);
   if (ImGui::Begin("Thumtoo Server", &m_server_visible,
                    ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_AlwaysAutoResize)) {
     bool const connecting = m_server_connection.valid();
     ImGui::BeginDisabled(connecting);
     ImGui::TextUnformatted("Server URL");
     ImGui::SetNextItemWidth(-1.0f);
+    bool const url_submitted = ImGui::InputTextWithHint("##server_url",
+      m_server_client ? "Connected (enter a URL to change servers)" : "http://HOST:PORT/?token=...",
+      m_server_url.data(), m_server_url.size(), ImGuiInputTextFlags_EnterReturnsTrue);
+    ImGui::TextUnformatted("Pattern");
+    ImGui::SetNextItemWidth(-1.0f);
     bool const submitted = ImGui::InputTextWithHint(
-      "##server_url", "http://HOST:PORT/?token=...", m_server_url.data(),
-      m_server_url.size(), ImGuiInputTextFlags_EnterReturnsTrue);
-    if ((ImGui::Button("Connect") || submitted) && !connecting) {
+      "##server_pattern", "* (all images)", m_server_pattern.data(),
+      m_server_pattern.size(), ImGuiInputTextFlags_EnterReturnsTrue);
+    if ((ImGui::Button("Query") || submitted || url_submitted) && !connecting) {
       std::string url(m_server_url.data());
-      if (!thumtoo::is_remote_cache_url(url)) {
+      if (!(url.empty() && m_server_client) && !thumtoo::is_remote_cache_url(url)) {
         m_server_status = "Enter an HTTP or HTTPS server URL.";
       } else {
         try {
-          auto executor = ThumtooCallbackQueue::instance().make_executor();
+          auto pattern = LocatorPattern::parse(m_server_pattern[0] ? m_server_pattern.data() : "*");
           m_server_connection = std::async(std::launch::async,
-            [url = std::move(url), executor = std::move(executor)] {
-              ServerCatalog catalog{};
-              catalog.client = thumtoo::Client::open_remote(url, executor);
-              auto rows = catalog.client->list_locators(server_catalog_limit + 1);
-              catalog.uris.reserve(rows.size());
+            [url = std::move(url), pattern = std::move(pattern), client = m_server_client]() mutable {
+#ifdef GALAPIX_ANDROID_SERVER
+              if (!url.empty()) {
+                client = std::make_shared<ServerClient>(url);
+              }
+              using Filter = ServerClient::ListFilter;
+              auto filter = Filter::All;
+              if (pattern.filter == LocatorPattern::Filter::PathPrefix) {
+                if (pattern.value.empty()) return ServerCatalog{std::move(client), {}};
+                pattern.value = thumtoo::file_uri_from_path(pattern.value);
+                filter = Filter::Prefix;
+              } else if (pattern.filter == LocatorPattern::Filter::Like) {
+                filter = Filter::Like;
+              }
+              auto rows = client->list(filter, pattern.value, server_catalog_limit + 1);
+              return ServerCatalog{std::move(client), std::move(rows)};
+#else
+              if (!url.empty()) {
+                client = ServerClient::open_remote(
+                  url, ThumtooCallbackQueue::instance().make_executor());
+              }
+              auto rows = pattern.list(*client, server_catalog_limit + 1);
+              ServerCatalog catalog{std::move(client), {}};
+              catalog.rows.reserve(rows.size());
               for (auto& row : rows) {
-                catalog.uris.push_back(std::move(row.uri));
+                catalog.rows.push_back(std::move(row.uri));
               }
               return catalog;
+#endif
             });
           m_server_status = "Connecting and loading images…";
         } catch (std::exception const&) {
@@ -651,16 +689,17 @@ ImguiOverlay::poll_server_connection(Viewer& viewer)
   try {
     auto catalog = m_server_connection.get();
     m_server_url.fill('\0');
-    bool const limited = catalog.uris.size() > server_catalog_limit;
+    m_server_client = catalog.client;
+    bool const limited = catalog.rows.size() > server_catalog_limit;
     if (limited) {
-      catalog.uris.resize(server_catalog_limit);
+      catalog.rows.resize(server_catalog_limit);
     }
-    auto const added = viewer.open_server_images(catalog.client, catalog.uris);
+    auto const added = viewer.open_server_images(catalog.client, catalog.rows);
     m_server_status = added > 0
       ? "Connected. Added " + std::to_string(added) + (added == 1 ? " image." : " images.")
-      : "Connected, but no viewable images were returned.";
+      : "No viewable images matched the pattern.";
     if (limited) {
-      m_server_status += " Only the first 50,000 cache entries were opened.";
+      m_server_status += " Results were limited to the first 50,000 matches.";
     }
   } catch (std::exception const&) {
     m_server_status = "Could not load images from the Thumtoo server. Check the URL, token and server availability.";
@@ -678,7 +717,7 @@ ImguiOverlay::draw_status(Viewer& viewer)
     return;
   }
 
-#ifdef HAVE_THUMTOO
+#if defined(HAVE_THUMTOO) || defined(GALAPIX_ANDROID_SERVER)
   poll_server_connection(viewer);
 #endif
 
@@ -742,8 +781,14 @@ ImguiOverlay::draw_status(Viewer& viewer)
 #endif
     };
 
-#ifdef HAVE_THUMTOO
-    if (ImGui::Button("Server", ImVec2(-1.0f, toolbar_button_size))) {
+#if defined(HAVE_THUMTOO) || defined(GALAPIX_ANDROID_SERVER)
+#ifdef GALAPIX_ANDROID_SERVER
+    place_button();
+    float const server_button_width = ImGui::CalcTextSize("Server").x + 2.0f * ImGui::GetStyle().FramePadding.x;
+#else
+    float const server_button_width = -1.0f;
+#endif
+    if (ImGui::Button("Server", ImVec2(server_button_width, toolbar_button_size))) {
       m_server_visible = !m_server_visible;
     }
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort)) {
@@ -787,7 +832,7 @@ ImguiOverlay::draw_status(Viewer& viewer)
   ImGui::End();
   ImGui::PopStyleColor();
 
-#ifdef HAVE_THUMTOO
+#if defined(HAVE_THUMTOO) || defined(GALAPIX_ANDROID_SERVER)
   if (m_server_visible) {
     draw_server_panel();
   }

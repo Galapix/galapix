@@ -16,6 +16,8 @@
 
 #include "galapix/viewer_command.hpp"
 
+#include "thumtoo/locator_pattern.hpp"
+
 #include "galapix/image_opener.hpp"
 #include "galapix/size_probe_session.hpp"
 
@@ -243,42 +245,12 @@ ViewerCommand::run(std::vector<URL> const& urls)
     if (m_thumtoo && !m_patterns.empty()) {
       constexpr int kPatternLimit = 50'000;
 
-      auto glob_to_like = [](std::string const& glob) {
-        // Legacy GLOB * / ? → SQL LIKE % / _; pass through % _ unchanged.
-        std::string out;
-        out.reserve(glob.size());
-        for (char c : glob) {
-          if (c == '*') out.push_back('%');
-          else if (c == '?') out.push_back('_');
-          else out.push_back(c);
-        }
-        return out;
-      };
-
-      auto looks_like_path_prefix = [](std::string const& p) {
-        if (p.empty()) return false;
-        if (p.front() == '/') return true;
-        if (p.starts_with("file://")) return true;
-        return false;
-      };
-
       std::vector<thumtoo::Client::LocatorRow> locs;
       locs.reserve(256);
 
       for (std::string const& pat : m_patterns) {
         std::cout << "Processing pattern: '" << pat << "'" << std::endl;
-        std::vector<thumtoo::Client::LocatorRow> batch;
-        if (pat == "*") {
-          batch = m_thumtoo->list_locators(kPatternLimit);
-        } else if (looks_like_path_prefix(pat)) {
-          std::string prefix = pat;
-          if (prefix.starts_with("file://")) {
-            prefix = prefix.substr(7);
-          }
-          batch = m_thumtoo->list_locators_by_outer_path_prefix(prefix, kPatternLimit);
-        } else {
-          batch = m_thumtoo->list_locators_like(glob_to_like(pat), kPatternLimit);
-        }
+        auto batch = LocatorPattern::parse(pat).list(*m_thumtoo, kPatternLimit);
         if (static_cast<int>(batch.size()) >= kPatternLimit) {
           std::cout << "  (limit " << kPatternLimit
                     << " reached; results may be truncated)\n";

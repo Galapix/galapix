@@ -234,7 +234,7 @@ License
 GNU General Public License v3 (or later). See the source headers and
 project license files for details.
 
-### Android Mandelbrot viewer
+### Android viewer
 
 On an x86-64 Linux host, build the Android 5.0 (API 21) APK with
 `nix build .#galapix-android`. The flake supplies the Android toolchain and
@@ -249,5 +249,12 @@ installed as a separate app.
 Galapix opens its builtin Mandelbrot image from the launcher. Drag with one
 finger to pan and pinch with two fingers to zoom. The full toolbar offers
 touch tools, layout options, tile status, and help. Layout tight also fits
-the image on Android. The Android build includes
-the procedural tile engine and has no file picker or media cache.
+the image on Android.
+
+On Android and desktop, open **Server** in the toolbar and enter a
+`thumtoo-serve` URL, including `?token=…` if required. Set **Pattern** and
+press **Query** to add matching images to the workspace. A blank pattern or
+`*` queries all entries. Like `--pattern`, the field accepts `*` and `?`
+(or SQL LIKE `%` and `_`), and absolute server paths such as `/srv/photos`
+as path prefixes. You can change the pattern and query the same connection
+again. The Android viewer streams JPEG and PNG tiles from the server.

@@ -3,13 +3,17 @@
 
 #include "remote_cache.hpp"
 
+#ifndef THUMTOO_ANDROID_REMOTE
 #include "thumtoo/image.hpp"
+#endif
 
 #include <algorithm>
 #include <stdexcept>
 
 #if defined(THUMTOO_HAVE_REMOTE)
+#ifndef THUMTOO_ANDROID_REMOTE
 #include <curl/curl.h>
+#endif
 #include <nlohmann/json.hpp>
 #endif
 
@@ -22,6 +26,7 @@ namespace {
 /// Rows per `/locations` request; the server caps it as well.
 constexpr int kListPageSize = 2000;
 
+#ifndef THUMTOO_ANDROID_REMOTE
 std::size_t write_cb(char* ptr, std::size_t size, std::size_t nmemb,
                      void* userdata) {
   auto* out = static_cast<std::vector<std::uint8_t>*>(userdata);
@@ -30,6 +35,8 @@ std::size_t write_cb(char* ptr, std::size_t size, std::size_t nmemb,
               reinterpret_cast<const std::uint8_t*>(ptr) + n);
   return n;
 }
+
+#endif
 
 std::string body_text(const RemoteCache::Reply& r) {
   return std::string(r.body.begin(), r.body.end());
@@ -48,8 +55,11 @@ std::string describe_failure(const RemoteCache::Reply& r) {
 }  // namespace
 
 RemoteCache::RemoteCache(std::string_view url) {
+#ifndef THUMTOO_ANDROID_REMOTE
   static std::once_flag curl_once;
   std::call_once(curl_once, [] { curl_global_init(CURL_GLOBAL_DEFAULT); });
+
+#endif
 
   if (!is_remote_cache_url(url)) {
     throw std::runtime_error("not a thumtoo-serve URL: " + std::string(url));
@@ -69,7 +79,7 @@ RemoteCache::RemoteCache(std::string_view url) {
   }
   while (base.ends_with('/')) base.remove_suffix(1);
   base_ = std::string(base);
-  if (!token.empty()) auth_header_ = "Authorization: Bearer " + token;
+  if (!token.empty()) authorization_ = "Bearer " + token;
 
   const Reply hello = get("/");
   if (hello.status != 200) {
@@ -92,6 +102,7 @@ RemoteCache::RemoteCache(std::string_view url) {
   }
 }
 
+#ifndef THUMTOO_ANDROID_REMOTE
 RemoteCache::~RemoteCache() {
   for (void* h : handles_) curl_easy_cleanup(static_cast<CURL*>(h));
 }
@@ -123,8 +134,8 @@ RemoteCache::Reply RemoteCache::get(const std::string& path_and_query) const {
   curl_easy_reset(curl);  // keeps the connection cache
   const std::string url = base_ + path_and_query;
   curl_slist* headers = nullptr;
-  if (!auth_header_.empty()) {
-    headers = curl_slist_append(headers, auth_header_.c_str());
+  if (!authorization_.empty()) {
+    headers = curl_slist_append(headers, ("Authorization: " + authorization_).c_str());
   }
   curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
   curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers);
@@ -152,6 +163,10 @@ RemoteCache::Reply RemoteCache::get(const std::string& path_and_query) const {
   return r;
 }
 
+#else
+RemoteCache::~RemoteCache() = default;
+#endif
+
 std::optional<RemoteInfo> RemoteCache::cached(std::string_view uri) const {
   std::lock_guard lock(memo_mu_);
   auto it = memo_.find(std::string(uri));
@@ -175,7 +190,7 @@ std::optional<RemoteInfo> RemoteCache::fetch_info(const std::string& uri) {
   return info;
 }
 
-TileResult RemoteCache::fetch_tile(const std::string& uri, int scale, int x,
+TileResult RemoteCache::fetch_tile_blob(const std::string& uri, int scale, int x,
                                    int y) const {
   RemoteRoute route;
   route.kind = RemoteRoute::Kind::Tile;
@@ -197,12 +212,21 @@ TileResult RemoteCache::fetch_tile(const std::string& uri, int scale, int x,
   blob.y = y;
   blob.codec = tile_codec_from_mime(r.content_type);
   blob.bytes = std::move(r.body);
-  auto rgb = decode_tile_blob_to_rgb888(std::move(blob));
+  return {TileStatus::Ok, std::move(blob), {}};
+}
+
+#ifndef THUMTOO_ANDROID_REMOTE
+TileResult RemoteCache::fetch_tile(const std::string& uri, int scale, int x,
+                                   int y) const {
+  auto result = fetch_tile_blob(uri, scale, x, y);
+  if (!result.tile) return result;
+  auto rgb = decode_tile_blob_to_rgb888(std::move(*result.tile));
   if (!rgb) {
     return {TileStatus::Failed, std::nullopt, "remote tile could not be decoded"};
   }
   return {TileStatus::Ok, std::move(rgb), {}};
 }
+#endif
 
 std::vector<RemoteInfo> RemoteCache::list(ListFilter filter,
                                           std::string_view value, int limit) {
@@ -253,6 +277,9 @@ std::optional<RemoteInfo> RemoteCache::cached(std::string_view) const {
 void RemoteCache::remember(const RemoteInfo&) {}
 std::optional<RemoteInfo> RemoteCache::fetch_info(const std::string&) {
   return std::nullopt;
+}
+TileResult RemoteCache::fetch_tile_blob(const std::string&, int, int, int) const {
+  return {TileStatus::Failed, std::nullopt, "no remote support"};
 }
 TileResult RemoteCache::fetch_tile(const std::string&, int, int, int) const {
   return {TileStatus::Failed, std::nullopt, "no remote support"};

@@ -51,6 +51,9 @@ class RemoteCache {
   [[nodiscard]] TileResult fetch_tile(const std::string& uri, int scale, int x,
                                       int y) const;
 
+  [[nodiscard]] TileResult fetch_tile_blob(const std::string& uri, int scale,
+                                           int x, int y) const;
+
   enum class ListFilter { All, Prefix, Like };
   /// Pages through `/locations` until `limit` rows; memoizes every row.
   std::vector<RemoteInfo> list(ListFilter filter, std::string_view value,
@@ -63,7 +66,7 @@ class RemoteCache {
   void release_handle(void* handle) const;
 
   std::string base_;         ///< scheme://host[:port][/prefix], no trailing '/'
-  std::string auth_header_;  ///< "Authorization: Bearer …" or empty
+  std::string authorization_;  ///< "Bearer …" or empty
 
   mutable std::mutex memo_mu_;
   std::unordered_map<std::string, RemoteInfo> memo_;

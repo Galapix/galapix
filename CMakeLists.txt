@@ -379,6 +379,19 @@ if(GALAPIX_BUILTIN_ONLY)
   add_subdirectory("${THUMTOO_DIR}" "${CMAKE_BINARY_DIR}/thumtoo" EXCLUDE_FROM_ALL)
   target_link_libraries(libgalapix PUBLIC thumtoo_lod)
   if(ANDROID)
+    find_package(nlohmann_json 3 CONFIG REQUIRED)
+    target_sources(libgalapix PRIVATE
+      src/thumtoo/android_remote_transport.cpp
+      src/thumtoo/android_server_images.cpp
+      "${THUMTOO_DIR}/src/remote_cache.cpp"
+      "${THUMTOO_DIR}/src/remote_protocol.cpp"
+      "${THUMTOO_DIR}/src/uri.cpp")
+    target_include_directories(libgalapix PRIVATE "${THUMTOO_DIR}/src")
+    target_include_directories(libgalapix_overlay PRIVATE "${THUMTOO_DIR}/src")
+    target_compile_definitions(libgalapix PUBLIC GALAPIX_ANDROID_SERVER)
+    target_compile_definitions(libgalapix PRIVATE THUMTOO_HAVE_REMOTE=1 THUMTOO_ANDROID_REMOTE=1)
+    target_link_libraries(libgalapix PRIVATE nlohmann_json::nlohmann_json)
+
     add_library(galapix_builtin SHARED src/main/builtin.cpp)
     target_link_libraries(galapix_builtin PRIVATE log)
     set_target_properties(galapix_builtin PROPERTIES OUTPUT_NAME main)
