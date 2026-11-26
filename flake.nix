@@ -37,7 +37,7 @@
             "${versionBase}.${toString (self.revCount or 0)}+g${gitRev}"
           else
             versionBase;
-        android = import ./nix/android.nix {
+        androidArgs = {
           pkgs = import nixpkgs {
             inherit system;
             config.allowUnfree = true;
@@ -46,6 +46,10 @@
           inherit version;
           versionCode = self.revCount or 1;
         };
+        androidAbis = [ "armeabi-v7a" "arm64-v8a" "x86_64" ];
+        android = import ./nix/android.nix (androidArgs // { abis = androidAbis; });
+        androidByAbi = pkgs.lib.genAttrs androidAbis
+          (abi: import ./nix/android.nix (androidArgs // { abis = [ abi ]; }));
       in rec {
         packages = rec {
           default = galapix;
@@ -108,9 +112,9 @@
             # (sqlite, vips, jxl, archive, poppler, pinned mupdf, djvu, …).
             ++ thumtooBuildInputs;
           };
-        } // pkgs.lib.optionalAttrs (system == "x86_64-linux") {
+        } // pkgs.lib.optionalAttrs (system == "x86_64-linux") ({
           galapix-android = android.apk;
-        };
+        } // pkgs.lib.mapAttrs' (abi: build: pkgs.lib.nameValuePair "galapix-android-${abi}" build.apk) androidByAbi);
 
         apps = rec {
           default = galapix;
@@ -120,9 +124,9 @@
             exePath = "/bin/galapix";
           };
 
-        } // pkgs.lib.optionalAttrs (system == "x86_64-linux") {
+        } // pkgs.lib.optionalAttrs (system == "x86_64-linux") ({
           install-android-galapix = android.installer;
-        };
+        } // pkgs.lib.mapAttrs' (abi: build: pkgs.lib.nameValuePair "install-android-galapix-${abi}" build.installer) androidByAbi);
 
         # Out-of-tree debug workflow (see biltoo-style helpers).
         devShells.default =

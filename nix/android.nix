@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 Ingo Ruhnke <grumbel@gmail.com>
 # SPDX-License-Identifier: GPL-3.0-or-later
-{ pkgs, version, versionCode }:
+{ pkgs, version, versionCode, abis }:
 let
   ndkVersion = "29.0.14206865";
   buildToolsVersion = "35.0.0";
@@ -11,9 +11,9 @@ let
     includeNDK = true;
     inherit ndkVersion;
   }).androidsdk;
-  abis = [ "armeabi-v7a" "arm64-v8a" "x86_64" ];
+  suffix = pkgs.lib.optionalString (builtins.length abis == 1) "-${builtins.head abis}";
   apk = pkgs.stdenvNoCC.mkDerivation {
-    pname = "galapix-android";
+    pname = "galapix-android${suffix}";
     inherit version;
     src = pkgs.lib.cleanSource ../.;
     nativeBuildInputs = with pkgs; [ cmake ninja pkg-config jdk17 zip sdk librsvg ];
@@ -54,7 +54,7 @@ let
         cp -L "sdl-install-$abi/lib/libSDL3.so" "apk/lib/$abi/"
       done
 
-      cp galapix-arm64-v8a/share/galapix/icons/hicolor/24x24/actions/*.png assets/icons/hicolor/24x24/actions/
+      cp galapix-${builtins.head abis}/share/galapix/icons/hicolor/24x24/actions/*.png assets/icons/hicolor/24x24/actions/
       find sdl/android-project/app/src/main/java mk/android/java -name '*.java' > java-sources
       javac -encoding UTF-8 --release 8 -classpath "$android_jar" -d classes @java-sources
       find classes -name '*.class' > class-files
@@ -78,7 +78,7 @@ in {
   inherit apk;
   installer = {
     type = "app";
-    program = toString (pkgs.writeShellScript "install-android-galapix" ''
+    program = toString (pkgs.writeShellScript "install-android-galapix${suffix}" ''
       exec ${pkgs.android-tools}/bin/adb install -r ${apk}/galapix.apk
     '');
   };

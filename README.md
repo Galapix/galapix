@@ -248,6 +248,16 @@ builds can update each other. This public key material is for debug builds
 only. Older builds with the package ID `io.github.grumbel.galapix` remain
 installed as a separate app.
 
+For local testing, check the connected device's supported ABIs with
+`adb shell getprop ro.product.cpu.abilist`. Append `-arm64-v8a`,
+`-armeabi-v7a`, or `-x86_64` to the build or install target to compile SDL
+and Galapix for just that ABI. For example, on an ARM64 phone:
+
+```sh
+nix build .#galapix-android-arm64-v8a
+nix run .#install-android-galapix-arm64-v8a
+```
+
 Galapix opens its builtin Mandelbrot image from the launcher. Drag with one
 finger to pan and pinch with two fingers to zoom. The full toolbar offers
 touch tools, layout options, tile status, and help. Layout tight also fits
