@@ -128,6 +128,11 @@ executable_dir()
 } // namespace
 
 ImguiOverlay::ImguiOverlay() :
+#ifdef HAVE_THUMTOO
+  m_server_status(),
+  m_server_connection(),
+#endif
+  m_touch_finger(),
   m_initialized(false),
   m_visible(true),
   m_status_visible(false),
