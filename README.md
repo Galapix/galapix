@@ -235,6 +235,9 @@ project license files for details.
 
 ### Android viewer
 
+The viewer starts in immersive fullscreen. Swipe inward from the top or
+navigation edge to temporarily reveal Android's system bars.
+
 On an x86-64 Linux host, build the Android 5.0 (API 21) APK with
 `nix build .#galapix-android`. The flake supplies the Android toolchain and
 packages GLES2 builds for ARMv7, ARM64, and x86-64. Install the resulting

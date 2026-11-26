@@ -33,6 +33,10 @@ void run_viewer()
   wstsystem::System sdl;
   auto window = sdl.create_window({
     .title = "Galapix",
+#ifdef __ANDROID__
+    // SDL's Android fullscreen mode hides both system bars with immersive sticky.
+    .mode = wstdisplay::OpenGLWindow::Mode::FullscreenDesktop,
+#endif
     .resizable = true,
     .anti_aliasing = galapix::Options::default_anti_aliasing,
     .api = wstdisplay::OpenGLWindow::Api::GLES2,
