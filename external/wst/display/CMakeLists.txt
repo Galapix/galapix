@@ -106,7 +106,10 @@ if(WARNINGS)
 endif()
 
 find_package(Threads REQUIRED)
-find_package(Freetype REQUIRED)
+option(WSTDISPLAY_WITH_FREETYPE "Enable FreeType fonts" ON)
+if(WSTDISPLAY_WITH_FREETYPE)
+  find_package(Freetype REQUIRED)
+endif()
 # GL is loaded at runtime through the loader given to Device, the GL
 # library is only linked where one exists, Emscripten and Android
 # provide the functions through SDL and EGL
@@ -133,6 +136,9 @@ file(GLOB WSTDISPLAY_SOURCES RELATIVE ${CMAKE_CURRENT_SOURCE_DIR}
   src/font/*.cpp
   external/glad/src/gl.c
   )
+if(NOT WSTDISPLAY_WITH_FREETYPE)
+  list(FILTER WSTDISPLAY_SOURCES EXCLUDE REGEX "src/font/(font_manager|ttf_font)[.]cpp$")
+endif()
 add_library(wstdisplay STATIC ${WSTDISPLAY_SOURCES})
 target_include_directories(wstdisplay PRIVATE
   src/
@@ -157,8 +163,9 @@ if(TARGET OpenGL::GL)
   target_link_libraries(wstdisplay PUBLIC OpenGL::GL)
 endif()
 # FreeType is not part of the public headers
-target_link_libraries(wstdisplay PRIVATE
-  Freetype::Freetype)
+if(WSTDISPLAY_WITH_FREETYPE)
+  target_link_libraries(wstdisplay PRIVATE Freetype::Freetype)
+endif()
 
 if(BUILD_TESTS)
   find_package(GTest REQUIRED)

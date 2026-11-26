@@ -15,8 +15,10 @@
 #include <surf/color.hpp>
 #include <surf/pixel_format.hpp>
 #include <surf/software_surface.hpp>
+#ifdef HAVE_THUMTOO
 #include <thumtoo/client.hpp>
 #include <thumtoo/lqip.hpp>
+#endif
 #include <wstdisplay/canvas.hpp>
 #include <wstdisplay/device.hpp>
 
@@ -37,7 +39,9 @@ namespace {
 
 /** Retry an LQIP that is not in the thumtoo cache yet (it is written
     while tiles are encoded) */
+#ifdef HAVE_THUMTOO
 constexpr auto kLqipRetry = std::chrono::milliseconds(500);
+#endif
 
 surf::Color const kPlaceholderColor = surf::Color::from_rgb888(155, 0, 155);
 
@@ -191,7 +195,9 @@ ImageTiles::update(wstdisplay::Device& device, Rectf const& image_rect, float im
   m_session->set_viewport(viewport);
   m_visible = true;
 
+#ifdef HAVE_THUMTOO
   poll_lqip(device);
+#endif
   m_plan = m_session->draw_plan();
   upload_textures(device);
 }
@@ -244,6 +250,7 @@ ImageTiles::upload_textures(wstdisplay::Device& device)
   }
 }
 
+#ifdef HAVE_THUMTOO
 void
 ImageTiles::poll_lqip(wstdisplay::Device& device)
 {
@@ -278,6 +285,8 @@ ImageTiles::poll_lqip(wstdisplay::Device& device)
   m_lqip = texture_from_rgba(device, img->width, img->height, img->rgba.data());
   m_session->set_has_lqip(true);
 }
+
+#endif
 
 TextureSurfacePtr
 ImageTiles::texture_for(lod::TileKey const& key) const

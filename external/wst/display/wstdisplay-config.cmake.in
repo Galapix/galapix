@@ -8,7 +8,9 @@ include("${CMAKE_CURRENT_LIST_DIR}/wstdisplay-config-version.cmake")
 include(CMakeFindDependencyMacro)
 
 find_dependency(Threads)
-find_dependency(Freetype)
+if(@WSTDISPLAY_WITH_FREETYPE@)
+  find_dependency(Freetype)
+endif()
 # only linked where a GL library exists
 find_package(OpenGL QUIET)
 find_dependency(PkgConfig)

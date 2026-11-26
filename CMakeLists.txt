@@ -106,6 +106,10 @@ include(GNUInstallDirs)
 # remains available when USE_OPENGLES2 is OFF (default OFF for local desktop
 # builds that already have GL; the flake enables GLES).
 option(USE_OPENGLES2 "Use OpenGL ES 2.0 instead of desktop OpenGL" OFF)
+option(GALAPIX_BUILTIN_ONLY "Build the standalone Mandelbrot viewer" ${ANDROID})
+if(ANDROID)
+  set(USE_OPENGLES2 ON)
+endif()
 option(THREADSANITIZER "Thread Sanitizer" OFF)
 option(WITH_THUMTOO "Use thumtoo as tile backend (required)" ON)
 set(THUMTOO_DIR "${CMAKE_CURRENT_SOURCE_DIR}/external/thumtoo" CACHE PATH
@@ -117,24 +121,19 @@ endif()
 
 find_package(PkgConfig REQUIRED)
 find_package(Threads REQUIRED)
-find_package(CURL REQUIRED)
+if(NOT GALAPIX_BUILTIN_ONLY)
+  find_package(CURL REQUIRED)
 
-find_package(spnav)
-if(SPNAV_FOUND)
-  message(STATUS "Enabling Space Navigator support")
-  set(GALAPIX_SPNAV_LIBRARIES spnav::spnav)
-  set(GALAPIX_SPNAV_DEFINES -DHAVE_SPACE_NAVIGATOR)
-  file(GLOB GALAPIX_SPNAV_SOURCES src/spnav/space_navigator.cpp)
-else()
-  message(WARNING "Disabling Space Navigator support")
+  find_package(spnav)
+  if(SPNAV_FOUND)
+    message(STATUS "Enabling Space Navigator support")
+    set(GALAPIX_SPNAV_LIBRARIES spnav::spnav)
+    set(GALAPIX_SPNAV_DEFINES -DHAVE_SPACE_NAVIGATOR)
+    file(GLOB GALAPIX_SPNAV_SOURCES src/spnav/space_navigator.cpp)
+  else()
+    message(WARNING "Disabling Space Navigator support")
+  endif()
 endif()
-
-# Not using find_package(), see:
-# https://bugs.debian.org/cgi-bin/bugreport.cgi?bug=776832
-# find_package(ImageMagick COMPONENTS Magick++ REQUIRED)
-pkg_search_module(MAGICKXX REQUIRED Magick++ GraphicsMagick++ IMPORTED_TARGET)
-
-pkg_search_module(SIGCXX REQUIRED sigc++-3.0 IMPORTED_TARGET)
 
 # Legacy Raspberry Pi (pre-mesa / proprietary stack): headers under /opt/vc.
 # Modern Pi OS and desktop GLES use mesa; that path must never shadow system
@@ -148,7 +147,9 @@ endif()
 if(USE_OPENGLES2)
   message(STATUS "Using OpenGL ES 2.0")
   # Prefer pkg-config (Nix, distros, modern Raspberry Pi OS / mesa).
-  pkg_check_modules(GLESV2 IMPORTED_TARGET glesv2)
+  if(NOT ANDROID)
+    pkg_check_modules(GLESV2 IMPORTED_TARGET glesv2)
+  endif()
   if(TARGET PkgConfig::GLESV2)
     add_library(OpenGL::GL INTERFACE IMPORTED)
     target_link_libraries(OpenGL::GL INTERFACE PkgConfig::GLESV2)
@@ -202,6 +203,10 @@ function(build_dependencies)
   set(WARNINGS OFF)
   set(WERROR OFF)
 
+  if(ANDROID)
+    add_library(glm::glm INTERFACE IMPORTED GLOBAL)
+    target_include_directories(glm::glm INTERFACE "${GALAPIX_GLM_INCLUDE_DIR}")
+  endif()
   add_subdirectory(external/geomcpp EXCLUDE_FROM_ALL)
   add_subdirectory(external/logmich EXCLUDE_FROM_ALL)
   add_subdirectory(external/sexp-cpp EXCLUDE_FROM_ALL)
@@ -210,15 +215,20 @@ function(build_dependencies)
   # libexif is not a Galapix dependency, keep surf without it even when
   # thumtoo's dependencies bring it into the build environment
   set(WITH_EXIF OFF)
-  # Galapix uses Magick++ itself, surf's ImageMagick plugin targets IM6.
-  # surf checks MAGICKXX_FOUND, which Galapix' own pkg_search_module()
-  # leaves in the cache, shadow it here.
+  # Media decoding in the full viewer goes through thumtoo.
   set(WITH_MAGICKXX OFF)
   set(MAGICKXX_FOUND FALSE)
+  if(GALAPIX_BUILTIN_ONLY)
+    set(WITH_STB ON)
+    set(WITH_EXEC OFF)
+    set(WSTDISPLAY_WITH_FREETYPE OFF)
+  endif()
   add_subdirectory(external/surfcpp EXCLUDE_FROM_ALL)
   set(PRIO_USE_JSONCPP OFF)
   add_subdirectory(external/priocpp EXCLUDE_FROM_ALL)
-  add_subdirectory(external/xdgcpp EXCLUDE_FROM_ALL)
+  if(NOT GALAPIX_BUILTIN_ONLY)
+    add_subdirectory(external/xdgcpp EXCLUDE_FROM_ALL)
+  endif()
 
   # Galapix only needs the display module of wst
   set(WST_INPUT OFF)
@@ -249,7 +259,15 @@ file(GLOB LIBGALAPIX_SOURCES RELATIVE ${CMAKE_CURRENT_SOURCE_DIR}
   src/surface/*.cpp
   src/tools/*.cpp
   src/util/*.cpp)
-add_library(libgalapix SHARED ${LIBGALAPIX_SOURCES})
+if(GALAPIX_BUILTIN_ONLY)
+  list(FILTER LIBGALAPIX_SOURCES EXCLUDE REGEX "^src/(network|plugins|jobs)/")
+  list(FILTER LIBGALAPIX_SOURCES EXCLUDE REGEX "^src/(galapix/(app|arg_parser|galapix|image_opener|viewer_command|size_probe_session|zoomify_tile_(job|provider))|util/exec)[.]cpp$")
+  add_library(libgalapix STATIC ${LIBGALAPIX_SOURCES})
+  target_compile_definitions(libgalapix PRIVATE GALAPIX_BUILTIN_ONLY)
+else()
+  add_library(libgalapix SHARED ${LIBGALAPIX_SOURCES})
+  target_link_libraries(libgalapix PUBLIC CURL::libcurl)
+endif()
 set_target_properties(libgalapix PROPERTIES OUTPUT_NAME "${PROJECT_NAME}")
 target_compile_options(libgalapix PRIVATE ${TINYCMMC_WARNINGS_CXX_FLAGS})
 target_compile_definitions(libgalapix PUBLIC
@@ -266,17 +284,31 @@ target_link_libraries(libgalapix PUBLIC
   geom::geom
   wstdisplay::wstdisplay
   EnTT::EnTT
-  PkgConfig::MAGICKXX
-  PkgConfig::SIGCXX
   ${GALAPIX_SPNAV_LIBRARIES}
   OpenGL::GL
   OpenGL::GLU
-  CURL::libcurl
   Threads::Threads)
 
 # Third-party headers: keep the project warnings (-Weffc++, WERROR) off them.
 set_property(TARGET EnTT APPEND PROPERTY INTERFACE_SYSTEM_INCLUDE_DIRECTORIES
   "$<TARGET_PROPERTY:EnTT,INTERFACE_INCLUDE_DIRECTORIES>")
+
+if(GALAPIX_BUILTIN_ONLY)
+  set(THUMTOO_LOD_ONLY ON)
+  add_subdirectory("${THUMTOO_DIR}" "${CMAKE_BINARY_DIR}/thumtoo" EXCLUDE_FROM_ALL)
+  target_link_libraries(libgalapix PUBLIC thumtoo_lod)
+  if(ANDROID)
+    add_library(galapix_builtin SHARED src/main/builtin.cpp)
+    target_link_libraries(galapix_builtin PRIVATE log)
+    set_target_properties(galapix_builtin PROPERTIES OUTPUT_NAME main)
+  else()
+    add_executable(galapix_builtin src/main/builtin.cpp)
+  endif()
+  target_link_libraries(galapix_builtin PRIVATE libgalapix)
+  install(TARGETS galapix_builtin)
+  return()
+endif()
+set(THUMTOO_LOD_ONLY OFF)
 
 install(TARGETS libgalapix
   LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR})

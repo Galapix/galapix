@@ -471,6 +471,7 @@ Workspace::update(float delta)
 {
 }
 
+#ifdef HAVE_THUMTOO
 void
 Workspace::set_size_probe(std::shared_ptr<SizeProbeSession> probe)
 {
@@ -482,6 +483,8 @@ Workspace::tick_size_probe()
 {
   return m_size_probe && m_size_probe->tick(*this);
 }
+
+#endif
 
 // ---------------------------------------------------------------------------
 // Debug and status
@@ -612,6 +615,7 @@ Workspace::save(std::ostream& out) const
   out << ";; EOF ;;" << std::endl;
 }
 
+#ifdef HAVE_THUMTOO
 void
 Workspace::load(std::string const& filename, ImageOpener const& opener)
 {
@@ -653,6 +657,8 @@ Workspace::load(std::string const& filename, ImageOpener const& opener)
     }
   }
 }
+
+#endif
 
 Rectf
 Workspace::get_bounding_rect() const

@@ -154,10 +154,12 @@ URL::get_data(std::string* mime_type) const
       raise_runtime_error("URL::get_blob(): Unhandled plugin: " + m_plugin);
     }
   }
+#ifndef GALAPIX_BUILTIN_ONLY
   else if (m_protocol == "http" || m_protocol == "https" || m_protocol == "ftp")
   {
     return CURLHandler::get_data(str(), mime_type);
   }
+#endif
   else
   {
     raise_runtime_error("URL::get_blob(): Unhandled protocol: " + m_protocol);

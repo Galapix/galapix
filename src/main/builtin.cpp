@@ -1,0 +1,131 @@
+// SPDX-FileCopyrightText: 2026 Ingo Ruhnke <grumbel@gmail.com>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#include <SDL3/SDL.h>
+#include <SDL3/SDL_main.h>
+
+#include <wstdisplay/canvas.hpp>
+#include <wstdisplay/opengl_window.hpp>
+#include <wstdisplay/renderer.hpp>
+#include <wstsystem/system.hpp>
+
+#include "galapix/mandelbrot_tile_provider.hpp"
+#include "galapix/system.hpp"
+#include "galapix/viewer.hpp"
+#include "galapix/workspace.hpp"
+
+namespace {
+
+class BuiltinSystem final : public galapix::System
+{
+public:
+  void launch_viewer(galapix::Workspace&, galapix::Options&) override {}
+  bool requires_command_line_args() override { return false; }
+  void trigger_redraw() override {}
+  void set_trackball_mode(bool) override {}
+};
+
+void run_viewer()
+{
+  wstsystem::System sdl;
+  auto window = sdl.create_window({
+    .title = "Galapix",
+    .resizable = true,
+    .api = wstdisplay::OpenGLWindow::Api::GLES2,
+  });
+  galapix::JobManager jobs(2);
+  galapix::Workspace workspace;
+  workspace.add_image(galapix::URL::from_string("builtin://mandelbrot"),
+                      std::make_shared<galapix::MandelbrotTileProvider>(jobs));
+  BuiltinSystem system;
+  galapix::Viewer viewer(system, &workspace);
+  wstdisplay::Canvas canvas;
+  viewer.reshape(window->get_size());
+  viewer.layout_tight();
+  viewer.zoom_to_selection();
+
+  bool foreground = true;
+  auto handle_event = [&](SDL_Event const& event) {
+    switch (event.type) {
+      case SDL_EVENT_QUIT:
+      case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
+        return false;
+      case SDL_EVENT_WILL_ENTER_BACKGROUND:
+        foreground = false;
+        viewer.cancel_touch();
+        break;
+      case SDL_EVENT_DID_ENTER_FOREGROUND:
+        foreground = true;
+        viewer.reshape(window->get_size());
+        break;
+      case SDL_EVENT_WINDOW_RESIZED:
+        window->handle_event(event.window);
+        viewer.reshape(window->get_size());
+        break;
+      case SDL_EVENT_WINDOW_FOCUS_LOST:
+      case SDL_EVENT_FINGER_CANCELED:
+        viewer.cancel_touch();
+        break;
+      case SDL_EVENT_FINGER_DOWN:
+      case SDL_EVENT_FINGER_MOTION:
+      case SDL_EVENT_FINGER_UP: {
+        auto const& finger = event.tfinger;
+        auto const size = window->get_size();
+        galapix::Vector2f const pos(finger.x * static_cast<float>(size.width()),
+                                    finger.y * static_cast<float>(size.height()));
+        if (event.type == SDL_EVENT_FINGER_DOWN) {
+          viewer.on_finger_down(finger.fingerID, pos);
+        } else if (event.type == SDL_EVENT_FINGER_MOTION) {
+          viewer.on_finger_motion(finger.fingerID, pos);
+        } else {
+          viewer.on_finger_up(finger.fingerID);
+        }
+        break;
+      }
+      default:
+        break;
+    }
+    return true;
+  };
+
+  Uint64 ticks = SDL_GetTicks();
+  for (;;) {
+    SDL_Event event;
+    if (!foreground && SDL_WaitEvent(&event) && !handle_event(event)) {
+      break;
+    }
+    while (SDL_PollEvent(&event)) {
+      if (!handle_event(event)) {
+        workspace.clear_cache();
+        return;
+      }
+    }
+    Uint64 const now = SDL_GetTicks();
+    float const delta = static_cast<float>(now - ticks) / 1000.0f;
+    ticks = now;
+    auto const size = window->get_drawable_size();
+    if (foreground && size.width() > 0 && size.height() > 0) {
+      viewer.update(delta);
+      auto& renderer = window->get_renderer();
+      renderer.begin_frame(size);
+      viewer.draw(renderer, canvas);
+      renderer.end_frame();
+      window->swap_buffers();
+    }
+  }
+  workspace.clear_cache();
+}
+
+} // namespace
+
+int main(int, char**)
+{
+  SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
+  try {
+    run_viewer();
+    return 0;
+  } catch (std::exception const& error) {
+    SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "%s", error.what());
+    return 1;
+  }
+}

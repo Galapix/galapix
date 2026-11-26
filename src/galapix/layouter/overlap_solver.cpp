@@ -42,8 +42,9 @@ struct PairHash
 {
   std::size_t operator()(std::pair<int, int> const& p) const noexcept
   {
-    return (static_cast<std::size_t>(static_cast<uint32_t>(p.first)) << 32) ^
-           static_cast<std::size_t>(static_cast<uint32_t>(p.second));
+    auto const first = static_cast<uint32_t>(p.first);
+    auto const second = static_cast<uint32_t>(p.second);
+    return static_cast<std::size_t>(first * 0x9e3779b9u ^ second);
   }
 };
 

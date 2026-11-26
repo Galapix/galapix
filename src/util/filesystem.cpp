@@ -315,6 +315,7 @@ Filesystem::get_mtime(std::string const& filename)
 //     return lhs.compare(0, rhs.length(), rhs) == 0;
 // }
 
+#ifndef GALAPIX_BUILTIN_ONLY
 void
 Filesystem::generate_image_file_list(std::string const& pathname, std::vector<URL>& file_list)
 {
@@ -390,6 +391,8 @@ Filesystem::generate_image_file_list(std::string const& pathname, std::vector<UR
 
   }
 }
+
+#endif
 
 std::string
 Filesystem::realpath_system(std::string const& pathname)

@@ -105,6 +105,25 @@ include(GNUInstallDirs)
 option(THUMTOO_BUILD_TESTS "Build unit tests" ON)
 option(THUMTOO_BUILD_TOOLS "Build CLI tools" ON)
 
+set(THUMTOO_LOD_SOURCES
+  # Host-side tile LOD core (planner, loader, scheduler, draw plan), shared
+  # by biltoo and Galapix. See docs/TILE_LOD.md.
+  src/lod/lod_planner.cpp
+  src/lod/draw_plan.cpp
+  src/lod/tile_loader.cpp
+  src/lod/tile_scheduler.cpp
+  src/lod/tile_session.cpp
+  src/lod/source_records.cpp
+  src/lod/source_status.cpp
+)
+option(THUMTOO_LOD_ONLY "Build only the standalone tile LOD engine" OFF)
+if(THUMTOO_LOD_ONLY)
+  add_library(thumtoo_lod STATIC ${THUMTOO_LOD_SOURCES})
+  target_include_directories(thumtoo_lod SYSTEM PUBLIC include)
+  target_compile_features(thumtoo_lod PUBLIC cxx_std_20)
+  return()
+endif()
+
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(SQLITE3 REQUIRED IMPORTED_TARGET sqlite3)
 pkg_check_modules(VIPS REQUIRED IMPORTED_TARGET vips)
@@ -168,15 +187,7 @@ add_library(thumtoo
   src/ocr.cpp
   src/appearance.cpp
   src/xdg_thumbnail.cpp
-  # Host-side tile LOD core (planner, loader, scheduler, draw plan), shared
-  # by biltoo and Galapix. See docs/TILE_LOD.md.
-  src/lod/lod_planner.cpp
-  src/lod/draw_plan.cpp
-  src/lod/tile_loader.cpp
-  src/lod/tile_scheduler.cpp
-  src/lod/tile_session.cpp
-  src/lod/source_records.cpp
-  src/lod/source_status.cpp
+  ${THUMTOO_LOD_SOURCES}
   src/lod/client_tile_backend.cpp
 )
 add_library(thumtoo::thumtoo ALIAS thumtoo)

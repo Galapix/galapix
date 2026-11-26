@@ -379,6 +379,7 @@ Viewer::draw(wstdisplay::Renderer& renderer, wstdisplay::Canvas& canvas)
 void
 Viewer::update(float delta)
 {
+#ifdef HAVE_THUMTOO
   process_pending_opens();
 
   if (m_workspace->tick_size_probe()) {
@@ -386,6 +387,7 @@ Viewer::update(float delta)
     layout_tight();
     zoom_to_selection();
   }
+#endif
   m_workspace->update(delta);
 
   for (ToolDrag& drag : m_buttons) {
@@ -734,6 +736,7 @@ Viewer::get_trackball_mode() const
   return m_trackball_mode;
 }
 
+#ifdef HAVE_THUMTOO
 void
 Viewer::load()
 {
@@ -741,6 +744,8 @@ Viewer::load()
   m_workspace->load("/tmp/workspace-dump.galapix", opener);
   opener.start_size_probe(*m_workspace);
 }
+
+#endif
 
 void
 Viewer::save()
@@ -855,6 +860,7 @@ Viewer::reshape(Size const& size)
 }
 
 
+#ifdef HAVE_THUMTOO
 void
 Viewer::open_paths(std::vector<std::string> const& paths)
 {
@@ -995,6 +1001,8 @@ Viewer::process_pending_opens()
   }
 }
 
+
+#endif
 
 } // namespace galapix
 

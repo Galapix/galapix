@@ -21,8 +21,6 @@
 #include <string>
 #include <vector>
 
-#include <Magick++.h>
-
 #include <strut/numeric_less.hpp>
 #include <surf/software_surface_factory.hpp>
 
@@ -80,7 +78,6 @@ Galapix::main(int argc, char** argv)
     opts.threads  = 2;
     ArgParser::parse_args(argc, argv, opts);
 
-    Magick::InitializeMagick(*argv);
 
     SoftwareSurfaceFactory software_surface_factory;
 
