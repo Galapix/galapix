@@ -89,7 +89,121 @@ endif()
 # Single product binary: `galapix` (version lives in VERSION / --version).
 project(galapix VERSION ${_project_version_cmake} LANGUAGES CXX C)
 
-include(mk/cmake/TinyCMMC.cmake)
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+option(BUILD_TESTS "Build test cases" OFF)
+option(BUILD_EXTRA "Build extra tools" OFF)
+option(CLANG_TIDY "Enable clang-tidy" OFF)
+option(CLANG_TIDY_FIX "Apply clang-tidy fixes to source code" OFF)
+
+if(CLANG_TIDY)
+  find_program(CLANG_TIDY_EXE NAMES clang-tidy DOC "Path to clang-tidy executable")
+  if(NOT CLANG_TIDY_EXE)
+    message(FATAL_ERROR "clang-tidy not found.")
+  endif()
+  set(CMAKE_CXX_CLANG_TIDY "${CLANG_TIDY_EXE}")
+  if(CLANG_TIDY_FIX)
+    list(APPEND CMAKE_CXX_CLANG_TIDY -fix)
+  endif()
+endif()
+
+# The warning flags and spnav lookup below are adapted from tinycmmc.
+# Copyright (C) 2019, 2022 Ingo Ruhnke <grumbel@gmail.com>
+#
+# This software is provided 'as-is', without any express or implied
+# warranty.  In no event will the authors be held liable for any damages
+# arising from the use of this software.
+#
+# Permission is granted to anyone to use this software for any purpose,
+# including commercial applications, and to alter it and redistribute it
+# freely, subject to the following restrictions:
+#
+# 1. The origin of this software must not be misrepresented; you must not
+#    claim that you wrote the original software. If you use this software
+#    in a product, an acknowledgment in the product documentation would be
+#    appreciated but is not required.
+# 2. Altered source versions must be plainly marked as such, and must not be
+#    misrepresented as being the original software.
+# 3. This notice may not be removed or altered from any source distribution.
+
+option(WARNINGS "Switch on extra warnings" OFF)
+option(WERROR "Turn warnings into errors" OFF)
+set(GALAPIX_WARNINGS_CXX_FLAGS "")
+if(WERROR)
+  list(APPEND GALAPIX_WARNINGS_CXX_FLAGS -Werror)
+endif()
+if(WARNINGS)
+  list(APPEND GALAPIX_WARNINGS_CXX_FLAGS -Wall -Wextra)
+  if(CMAKE_COMPILER_IS_GNUCXX)
+    list(APPEND GALAPIX_WARNINGS_CXX_FLAGS
+      -Wcast-align
+      -Wcast-qual
+      -Wconversion
+      -Wctor-dtor-privacy
+      -Wdisabled-optimization
+      -Wdouble-promotion
+      -Weffc++
+      -Wformat=2
+      -Winit-self
+      -Winvalid-pch
+      -Wlogical-op
+      -Wmissing-format-attribute
+      -Wmissing-noreturn
+      -Wno-suggest-attribute=noreturn
+      -Wno-unused-parameter
+      -Wnon-virtual-dtor
+      -Wold-style-cast
+      -Woverloaded-virtual
+      -Wpacked
+      -Wredundant-decls
+      -Wshadow
+      -Wsign-promo
+      -Wstrict-null-sentinel
+      -Wsuggest-override
+      -Wunreachable-code
+      -Wzero-as-null-pointer-constant
+      -pedantic)
+    if(CMAKE_CXX_COMPILER_VERSION VERSION_GREATER 8)
+      list(APPEND GALAPIX_WARNINGS_CXX_FLAGS -Wint-in-bool-context)
+    endif()
+  elseif(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    list(APPEND GALAPIX_WARNINGS_CXX_FLAGS
+      -Weverything
+
+      # flags that we deliberately ignore
+      -Wno-c++98-compat
+      -Wno-c++98-compat-pedantic
+      -Wno-float-equal
+      -Wno-padded
+      -Wno-weak-vtables
+      -Wno-disabled-macro-expansion
+      -Wno-documentation
+      -Wno-reserved-id-macro
+      -Wno-sign-conversion
+      -Wno-gnu-zero-variadic-macro-arguments
+      -Wno-poison-system-directories
+      -Wno-reserved-identifier  # triggers on FD_ZERO() macro
+
+      # warnings that should probably be fixed in code
+      -Wno-documentation-unknown-command
+      -Wno-inconsistent-missing-destructor-override
+      -Wno-deprecated-dynamic-exception-spec
+      -Wno-deprecated
+      -Wno-switch-enum
+      -Wno-covered-switch-default
+      -Wno-exit-time-destructors
+      -Wno-global-constructors
+      -Wno-duplicate-enum
+      -Wno-unused-parameter
+      -Wno-old-style-cast
+      -Wno-unreachable-code-break
+      -Wno-double-promotion
+      -Wno-unused-private-field
+      -Wno-unused-exception-parameter)
+  endif()
+endif()
 
 # Version header: only TUs that include it recompile on version bump.
 configure_file(
@@ -124,8 +238,15 @@ find_package(Threads REQUIRED)
 if(NOT GALAPIX_BUILTIN_ONLY)
   find_package(CURL REQUIRED)
 
-  find_package(spnav)
-  if(SPNAV_FOUND)
+  if(NOT CMAKE_DISABLE_FIND_PACKAGE_spnav)
+    find_path(SPNAV_INCLUDE_DIRECTORY spnav.h PATHS "${SPNAV_DIR}" PATH_SUFFIXES include)
+    find_library(SPNAV_LIBRARY spnav PATHS "${SPNAV_DIR}" PATH_SUFFIXES lib)
+  endif()
+  if(NOT CMAKE_DISABLE_FIND_PACKAGE_spnav AND SPNAV_INCLUDE_DIRECTORY AND SPNAV_LIBRARY)
+    add_library(spnav::spnav UNKNOWN IMPORTED)
+    set_target_properties(spnav::spnav PROPERTIES
+      IMPORTED_LOCATION "${SPNAV_LIBRARY}"
+      INTERFACE_INCLUDE_DIRECTORIES "${SPNAV_INCLUDE_DIRECTORY}")
     message(STATUS "Enabling Space Navigator support")
     set(GALAPIX_SPNAV_LIBRARIES spnav::spnav)
     set(GALAPIX_SPNAV_DEFINES -DHAVE_SPACE_NAVIGATOR)
@@ -269,7 +390,7 @@ else()
   target_link_libraries(libgalapix PUBLIC CURL::libcurl)
 endif()
 set_target_properties(libgalapix PROPERTIES OUTPUT_NAME "${PROJECT_NAME}")
-target_compile_options(libgalapix PRIVATE ${TINYCMMC_WARNINGS_CXX_FLAGS})
+target_compile_options(libgalapix PRIVATE ${GALAPIX_WARNINGS_CXX_FLAGS})
 target_compile_definitions(libgalapix PUBLIC
   -DPROJECT_NAME="${PROJECT_NAME}")
 target_include_directories(libgalapix PUBLIC
@@ -360,7 +481,7 @@ set(IMGUI_SOURCES
   external/imgui/backends/imgui_impl_opengl3.cpp)
 add_library(libgalapix_overlay STATIC src/app/imgui_overlay.cpp ${IMGUI_SOURCES})
 add_dependencies(libgalapix_overlay galapix_icons)
-target_compile_options(libgalapix_overlay PRIVATE ${TINYCMMC_WARNINGS_CXX_FLAGS})
+target_compile_options(libgalapix_overlay PRIVATE ${GALAPIX_WARNINGS_CXX_FLAGS})
 set_source_files_properties(${IMGUI_SOURCES} PROPERTIES COMPILE_FLAGS "-w")
 target_include_directories(libgalapix_overlay SYSTEM PRIVATE
   ${CMAKE_CURRENT_SOURCE_DIR}/external/imgui
@@ -479,12 +600,12 @@ file(GLOB LIBGALAPIX_APP_SOURCES src/app/*.cpp)
 list(APPEND LIBGALAPIX_APP_SOURCES ${GALAPIX_SPNAV_SOURCES})
 list(REMOVE_ITEM LIBGALAPIX_APP_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/src/app/imgui_overlay.cpp")
 add_library(libgalapix_app STATIC ${LIBGALAPIX_APP_SOURCES})
-target_compile_options(libgalapix_app PRIVATE ${TINYCMMC_WARNINGS_CXX_FLAGS})
+target_compile_options(libgalapix_app PRIVATE ${GALAPIX_WARNINGS_CXX_FLAGS})
 target_link_libraries(libgalapix_app PUBLIC libgalapix_overlay)
 
 add_executable(galapix src/main/main.cpp)
 add_dependencies(galapix galapix_icons)
-target_compile_options(galapix PRIVATE ${TINYCMMC_WARNINGS_CXX_FLAGS})
+target_compile_options(galapix PRIVATE ${GALAPIX_WARNINGS_CXX_FLAGS})
 target_compile_definitions(galapix PRIVATE ${GALAPIX_SPNAV_DEFINES})
 target_link_libraries(galapix PRIVATE libgalapix_app)
 
@@ -504,13 +625,13 @@ if(BUILD_EXTRA)
   foreach(SRC ${EXTRA_SOURCES})
     get_filename_component(SRC_BASENAME ${SRC} NAME_WE)
     add_executable(${SRC_BASENAME} ${SRC})
-    target_compile_options("${SRC_BASENAME}" PRIVATE ${TINYCMMC_WARNINGS_CXX_FLAGS})
+    target_compile_options("${SRC_BASENAME}" PRIVATE ${GALAPIX_WARNINGS_CXX_FLAGS})
     # use=(["galapix", "galapix_app"] + galapix_app_deps + galapix_deps))
     target_link_libraries(${SRC_BASENAME} libgalapix)
   endforeach(SRC)
 
   add_executable(imagescaler ${CMAKE_CURRENT_SOURCE_DIR}/extra/imagescaler/imagescaler.cpp)
-  target_compile_options(imagescaler PRIVATE ${TINYCMMC_WARNINGS_CXX_FLAGS})
+  target_compile_options(imagescaler PRIVATE ${GALAPIX_WARNINGS_CXX_FLAGS})
   target_link_libraries(imagescaler libgalapix)
 endif()
 
@@ -521,7 +642,7 @@ if(BUILD_TESTS)
   # build automatic tests
   file(GLOB TEST_GALAPIX_SOURCES test/*_test.cpp)
   add_executable(test_galapix ${TEST_GALAPIX_SOURCES})
-  target_compile_options(test_galapix PRIVATE ${TINYCMMC_WARNINGS_CXX_FLAGS})
+  target_compile_options(test_galapix PRIVATE ${GALAPIX_WARNINGS_CXX_FLAGS})
   target_link_libraries(test_galapix
     GTest::GTest
     GTest::Main
@@ -530,7 +651,7 @@ if(BUILD_TESTS)
   # build interactive tests
   file(GLOB UITEST_GALAPIX_SOURCES RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} uitest/*_test.cpp)
   add_executable(uitest_galapix ${UITEST_GALAPIX_SOURCES})
-  target_compile_options(uitest_galapix PRIVATE ${TINYCMMC_WARNINGS_CXX_FLAGS})
+  target_compile_options(uitest_galapix PRIVATE ${GALAPIX_WARNINGS_CXX_FLAGS})
   target_include_directories(uitest_galapix PRIVATE src/)
   target_link_libraries(uitest_galapix
     libgalapix
@@ -541,7 +662,7 @@ if(BUILD_TESTS)
   foreach(SRC ${TEST_GALAPIX_APP_SOURCES})
     get_filename_component(SRC_BASENAME ${SRC} NAME_WE)
     add_executable(${SRC_BASENAME} ${SRC})
-    target_compile_options(${SRC_BASENAME} PRIVATE ${TINYCMMC_WARNINGS_CXX_FLAGS})
+    target_compile_options(${SRC_BASENAME} PRIVATE ${GALAPIX_WARNINGS_CXX_FLAGS})
     set_target_properties(${SRC_BASENAME} PROPERTIES OUTPUT_NAME "extra/${SRC_BASENAME}")
     target_link_libraries(${SRC_BASENAME} libgalapix)
   endforeach()
@@ -566,7 +687,7 @@ if(BUILD_BENCHMARKS)
       benchmark::benchmark)
     set_target_properties(${SOURCE_BASENAME} PROPERTIES
       RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/benchmarks/")
-    target_compile_options(${SOURCE_BASENAME} PRIVATE ${TINYCMMC_WARNINGS_CXX_FLAGS})
+    target_compile_options(${SOURCE_BASENAME} PRIVATE ${GALAPIX_WARNINGS_CXX_FLAGS})
   endforeach(SOURCE)
 endif()
 

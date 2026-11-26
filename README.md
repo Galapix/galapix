@@ -60,8 +60,7 @@ together with Galapix (ImGui is a plain copy there as well):
 * [surfcpp](https://github.com/grumbel/surfcpp) — software surfaces, codecs
 * [geomcpp](https://github.com/grumbel/geomcpp), [logmich](https://github.com/logmich/logmich),
   [priocpp](https://github.com/grumbel/priocpp), [sexpcpp](https://github.com/lispparser/sexp-cpp),
-  [strutcpp](https://github.com/grumbel/strutcpp), [babyxml](https://github.com/grumbel/babyxml),
-  [tinycmmc](https://github.com/grumbel/tinycmmc)
+  [strutcpp](https://github.com/grumbel/strutcpp), [babyxml](https://github.com/grumbel/babyxml)
 
 ### Optional
 

@@ -73,7 +73,6 @@ phases (SQLiteCpp stays until resource DB goes).
 | **logmich** | Logging |
 | **priocpp** | Workspace load/save (`ReaderDocument` / `Writer`) |
 | **sexpcpp** / **strutcpp** | Part of the prio/util stack as linked today |
-| **tinycmmc** | CMake helpers / version |
 | **vips**, **libjxl**, **libarchive**, **poppler** | thumtoo when enabled |
 
 Plus the usual pkg-config “silence” inputs in the flake when `.pc` files still pull them in (e.g. `libsysprof-capture`, `pcre`, …).

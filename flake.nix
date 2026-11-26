@@ -5,7 +5,7 @@
     nixpkgs.url = "github:NixOS/nixpkgs?ref=nixos-unstable";
     flake-utils.url = "github:numtide/flake-utils";
 
-    # All libraries (tinycmmc, geomcpp, logmich, priocpp, sexp-cpp,
+    # All libraries (geomcpp, logmich, priocpp, sexp-cpp,
     # strutcpp, xdgcpp, surfcpp, babyxml, uitest, wst, thumtoo) are
     # vendored as git subtrees in external/ and built with CMake
     # add_subdirectory(), see AGENTS.md.

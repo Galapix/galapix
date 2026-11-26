@@ -184,7 +184,6 @@ dependencies come from `external/thumtoo/flake.nix` (`lib.mkBuildInputs`).
 
 | Prefix | Upstream |
 |--------|----------|
-| `external/tinycmmc` | https://github.com/grumbel/tinycmmc.git |
 | `external/geomcpp` | https://github.com/grumbel/geomcpp.git |
 | `external/logmich` | https://github.com/logmich/logmich.git |
 | `external/sexp-cpp` | https://github.com/lispparser/sexp-cpp.git |
