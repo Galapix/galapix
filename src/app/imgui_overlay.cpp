@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cfloat>
+#include <cmath>
 #include <cstdio>
 #include <chrono>
 #include <cstdint>
@@ -407,6 +408,7 @@ ImguiOverlay::shutdown()
   }
   set_status_notify_handler({});
   m_toasts.clear();
+  m_toolbar_swipe.reset();
   m_touch_finger.reset();
   destroy_icons();
   ImGui_ImplOpenGL3_Shutdown();
@@ -442,6 +444,44 @@ ImguiOverlay::process_event(SDL_Event const& event)
 bool
 ImguiOverlay::process_touch(Uint32 type, SDL_FingerID id, float x, float y)
 {
+  constexpr float edge_width = 24.0f;
+  constexpr float swipe_distance = 32.0f;
+
+  if (!m_initialized) {
+    return false;
+  }
+
+  if (type == SDL_EVENT_FINGER_DOWN && !m_toolbar_swipe && !m_touch_finger) {
+    if (!m_visible && x >= 0.0f && x < edge_width) {
+      m_toolbar_swipe = ToolbarSwipe{id, x, y, true};
+      return true;
+    }
+    if (m_visible) {
+      ImVec2 const pos(x, y);
+      for (char const* name : {"##toolbar", "##rotation_lock"}) {
+        ImGuiWindow const* window = ImGui::FindWindowByName(name);
+        if (window && window->WasActive && !window->Hidden && window->Rect().Contains(pos)) {
+          m_toolbar_swipe = ToolbarSwipe{id, x, y, false};
+          break;
+        }
+      }
+    }
+  } else if (m_toolbar_swipe && m_toolbar_swipe->finger == id) {
+    ToolbarSwipe const swipe = *m_toolbar_swipe;
+    if (type == SDL_EVENT_FINGER_UP) {
+      m_toolbar_swipe.reset();
+      float const distance = swipe.show ? x - swipe.x : swipe.x - x;
+      if (distance >= swipe_distance && distance > std::abs(y - swipe.y)) {
+        cancel_touch();
+        set_visible(swipe.show);
+        return true;
+      }
+    }
+    if (swipe.show) {
+      return true;
+    }
+  }
+
   if (type == SDL_EVENT_FINGER_DOWN) {
     if (!hit_test(x, y)) {
       return false;
@@ -469,6 +509,7 @@ ImguiOverlay::process_touch(Uint32 type, SDL_FingerID id, float x, float y)
 void
 ImguiOverlay::cancel_touch()
 {
+  m_toolbar_swipe.reset();
   if (m_touch_finger) {
     ImGuiIO& io = ImGui::GetIO();
     io.AddMousePosEvent(-FLT_MAX, -FLT_MAX);
@@ -990,6 +1031,7 @@ ImguiOverlay::draw_help_panel(Viewer&)
     std::clamp(display.x - bar_w - 24.0f, 1.0f, 420.0f),
     std::clamp(display.y - 24.0f, 1.0f, 180.0f)), ImGuiCond_Always);
   if (ImGui::Begin("Help", &m_help_visible, ImGuiWindowFlags_NoCollapse)) {
+    ImGui::TextWrapped("Swipe left on the toolbar to hide it. Swipe right from the left edge to show it.");
     ImGui::TextWrapped("Select Pan to drag the image. Pinch with two fingers in any tool.");
     ImGui::TextWrapped("Tap Layout tight to fit the image, or Status to see tile loading.");
     ImGui::TextWrapped("Zoom rect, Grid tool, and Move use a one-finger drag.");
@@ -1051,6 +1093,7 @@ ImguiOverlay::draw_help_panel(Viewer&)
 
     section("Chrome");
     info_row("Tab / F1", "Show/hide toolbar (+ panels)");
+    info_row("Touch swipe", "Left on toolbar to hide, right from left edge to show");
     info_row("Status btn", "Show/hide Status panel");
     info_row("Help btn", "Show/hide this Help panel");
 

@@ -154,6 +154,15 @@ private:
     std::chrono::steady_clock::time_point expires;
   };
 
+  struct ToolbarSwipe
+  {
+    SDL_FingerID finger;
+    float x;
+    float y;
+    bool show;
+  };
+
+  std::optional<ToolbarSwipe> m_toolbar_swipe;
   std::optional<SDL_FingerID> m_touch_finger;
   bool m_initialized = false;
   bool m_visible = true;

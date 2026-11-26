@@ -180,14 +180,8 @@ AppViewer::process_event(SDL_Event const& event)
     }
   }
 
-  // Feed ImGui; skip viewer handling when it wants capture.
-  if (m_imgui.process_event(event)) {
-    return;
-  }
-
-  // SDL also emulates the mouse from touch. ImGui above uses that to
-  // make its buttons tappable, the viewer gets the fingers instead.
-  if (is_touch_mouse_event(event)) {
+  // Direct finger events drive touch input for both the overlay and canvas.
+  if (is_touch_mouse_event(event) || m_imgui.process_event(event)) {
     return;
   }
 
@@ -319,6 +313,7 @@ AppViewer::process_event(SDL_Event const& event)
       break;
 
     case SDL_EVENT_WINDOW_FOCUS_LOST:
+      m_imgui.cancel_touch();
       m_viewer.cancel_touch();
       break;
 
@@ -399,13 +394,15 @@ AppViewer::process_finger_event(Uint32 type, SDL_TouchFingerEvent const& finger)
   Vector2f const pos(finger.x * static_cast<float>(size.width()),
                      finger.y * static_cast<float>(size.height()));
 
+  if (type != SDL_EVENT_FINGER_CANCELED &&
+      m_imgui.process_touch(type, finger.fingerID, pos.x(), pos.y())) {
+    return;
+  }
+
   switch (type)
   {
     case SDL_EVENT_FINGER_DOWN:
-      // Fingers that start on an ImGui window belong to it
-      if (!m_imgui.hit_test(pos.x(), pos.y())) {
-        m_viewer.on_finger_down(id, pos, std::chrono::nanoseconds(finger.timestamp));
-      }
+      m_viewer.on_finger_down(id, pos, std::chrono::nanoseconds(finger.timestamp));
       break;
 
     case SDL_EVENT_FINGER_MOTION:
@@ -413,6 +410,7 @@ AppViewer::process_finger_event(Uint32 type, SDL_TouchFingerEvent const& finger)
       break;
 
     case SDL_EVENT_FINGER_CANCELED:
+      m_imgui.cancel_touch();
       m_viewer.cancel_touch();
       break;
 
