@@ -10,6 +10,7 @@
 #include <wstsystem/system.hpp>
 
 #include "app/imgui_overlay.hpp"
+#include "galapix/options.hpp"
 #include "galapix/system.hpp"
 #include "galapix/viewer.hpp"
 #include "galapix/workspace.hpp"
@@ -31,6 +32,7 @@ void run_viewer()
   auto window = sdl.create_window({
     .title = "Galapix",
     .resizable = true,
+    .anti_aliasing = galapix::Options::default_anti_aliasing,
     .api = wstdisplay::OpenGLWindow::Api::GLES2,
   });
   galapix::Workspace workspace;

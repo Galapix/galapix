@@ -50,6 +50,15 @@ OpenGLWindow::OpenGLWindow(wstsystem::System& system, Params const& params) :
       created = true;
       break;
     }
+    if (params.anti_aliasing != 0) {
+      log_warn("OpenGLWindow: retrying without MSAA (requested {} samples)", params.anti_aliasing);
+      Params fallback = params;
+      fallback.anti_aliasing = 0;
+      if (create(fallback, api)) {
+        created = true;
+        break;
+      }
+    }
   }
 
   if (!created) {
@@ -129,6 +138,13 @@ OpenGLWindow::create(Params const& params, Api api)
     log_warn("OpenGLWindow: couldn't initialize renderer on {}: {}", api_name, err.what());
     destroy();
     return false;
+  }
+
+  int samples = 0;
+  if (SDL_GL_GetAttribute(SDL_GL_MULTISAMPLESAMPLES, &samples)) {
+    log_info("OpenGLWindow: {} MSAA samples", samples);
+  } else {
+    log_warn("OpenGLWindow: couldn't query MSAA samples: {}", SDL_GetError());
   }
 
   m_size = get_size();

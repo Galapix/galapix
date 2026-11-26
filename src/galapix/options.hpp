@@ -27,10 +27,12 @@ namespace galapix {
 class Options
 {
 public:
+  static constexpr int default_anti_aliasing = 2;
+
   Options() :
     fullscreen(false),
     geometry(1024, 768),
-    anti_aliasing(0),
+    anti_aliasing(default_anti_aliasing),
 
     database(),
     patterns(),

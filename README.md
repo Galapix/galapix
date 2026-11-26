@@ -154,7 +154,7 @@ Useful options:
 | `-F`, `--files-from FILE` | Read paths/URLs from a file |
 | `-p`, `--pattern PATTERN` | Select from thumtoo cache |
 | `--thumtoo-cache DIR` | thumtoo cache root (default `~/.cache/thumtoo`) |
-| `-a`, `--anti-aliasing N` | 0, 2, or 4 |
+| `-a`, `--anti-aliasing N` | MSAA samples (0, 2, or 4). Defaults to 2 and retries at 0 if window or context creation fails. |
 | `-h`, `--help` | Help |
 | `-V`, `--version` | Version |
 
