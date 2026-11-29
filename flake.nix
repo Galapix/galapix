@@ -48,7 +48,6 @@
                 --set GALAPIX_RSVG "${pkgs.librsvg}/bin/rsvg" \
                 --set GALAPIX_7ZR "${pkgs.p7zip}/bin/7zr" \
                 --set GALAPIX_TAR "${pkgs.gnutar}/bin/tar" \
-                --set GALAPIX_UFRAW_BATCH "${pkgs.nufraw}/bin/nufraw-batch" \
                 --set GALAPIX_VIDTHUMB "${vidthumb.packages.${system}.default}/bin/vidthumb" \
                 --set GALAPIX_XCFINFO "${pkgs.xcftools}/bin/xcfinfo" \
                 --set GALAPIX_XCF2PNG "${pkgs.xcftools}/bin/xcf2png" \
