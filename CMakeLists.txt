@@ -130,6 +130,7 @@ target_link_libraries(galapix_core PUBLIC
   galapix_util
   galapix_options
   OpenGL::GL
+  OpenGL::GLU
   GLEW::GLEW
   JPEG::JPEG
   SQLite::SQLite3
